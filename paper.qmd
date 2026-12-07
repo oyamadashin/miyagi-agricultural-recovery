@@ -299,7 +299,6 @@ df_qca <- read_csv("02_processed_data/shichigahama_qca.csv")
 
 
 
-df_qca <- df_qca |> select(c(-no, -name, -largescale))
 df_qca <- df_qca |>
   arrange(
     desc(indint),
@@ -1264,6 +1263,7 @@ coeftest(
   vcov. = vcovHC(m1_total, type = "HC3")
 )
 ```
+
 ```{r m2_total}
 #| label: tbl-m2_total
 #| tbl-cap: "経営体残存率のOLS推定結果（M1+復興事業）"
@@ -1310,7 +1310,6 @@ coeftest(
 )
 ```
 
-
 ```{r m4_total}
 #| label: tbl-m4_total
 #| tbl-cap: "経営体残存率のOLS推定結果（基本モデル）"
@@ -1336,7 +1335,6 @@ coeftest(
   vcov. = vcovHC(m4, type = "HC3")
 )
 ```
-
 
 ```{r m5_total}
 #| label: tbl-m5
@@ -1364,8 +1362,6 @@ coeftest(
   vcov. = vcovHC(m5_total, type = "HC3")
 )
 ```
-
-
 
 ```{r m6_total}
 #| label: tbl-m6_total
@@ -1402,7 +1398,6 @@ coeftest(
 )
 ```
 
-
 ```{r m7_total}
 #| label: tbl-m7_total
 #| tbl-cap: "2015年残存率モデルの頑健性確認(M7_total：目的変数を対数変換)"
@@ -1432,7 +1427,6 @@ coeftest(
   vcov. = vcovHC(m7_total, type = "HC3")
 )
 ```
-
 
 ```{r m8_total}
 #| label: tbl-m8_total
