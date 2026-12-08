@@ -1,0 +1,1046 @@
+---
+title: "qca_reanalysis"
+output: html_document
+date: "2026-12-08"
+# 東北農経査読結果を踏まえて再分析
+---
+
+# memo
+
+初稿ではコーディングに問題があったため、分析結果が変わっている。
+
+- 我妻卓郎の機械Iが1評価になっていたけど、田植機が古いので0が正しい→0に修正
+- 加藤ひさはる氏。77歳なのにagecap2が1になっていた→0に修正。
+- 内海氏が72歳なのにagecapが0になっていた→1に修正
+- 三浦さん、営農意向は1の方が妥当のように思われる→修正済み
+
+
+# ライブラリ
+
+```{r}
+library(tidyverse)
+library(QCA)
+```
+
+
+
+# source
+
+基本となるデータフレーム。今後、分析に応じて新たにデータフレームを作っていく。
+
+```{r}
+df_qca <- read_csv("02_processed_data/shichigahama_qca.csv")
+df_qca
+```
+
+
+# 後継者条件を含む12ケースの分析
+
+## 機械I、年齢I使用
+
+初稿で行った分析。コーディングが変わっているので結果は再現できない。
+
+
+
+### データフレーム作成（df_qca_1）
+
+まず後継者欠損のデータ控除したデータフレームを作成。
+
+```{r}
+vars <- c("name", "indint", "successor", "mechcap", "agecap")
+
+# 各変数の欠損数
+colSums(is.na(df_qca[vars]))
+
+# 分析に使用できるケース
+df_qca_1 <- df_qca[complete.cases(df_qca[vars]), vars]
+
+nrow(df_qca_1)
+df_qca_1
+```
+
+### 肯定アウトカムの分析
+
+#### 真理値表を求める
+
+```{r}
+tt <- truthTable(
+  df_qca_1,
+  outcome = "indint",
+  conditions = c("successor", "mechcap", "agecap"),
+  incl.cut = 0.80,
+  n.cut = 1,
+  show.cases = TRUE,
+  complete = TRUE
+)
+
+tt
+```
+
+#### 複雑解を求める
+
+```{r}
+sol_complex <- minimize(
+  tt,
+  details = TRUE,
+  show.cases = TRUE
+)
+
+sol_complex
+```
+
+後継者または機械を充足している上で、年齢条件が満たされていれば、営農意向に結びつく。
+
+#### 必要条件分析
+
+```{r}
+df_qca_nec <- as.data.frame(
+  df_qca_1[, c(
+    "indint", "successor", "mechcap", "agecap"
+  )]
+)
+
+nec <- pofind(
+  data = df_qca_nec,
+  outcome = "indint",
+  conditions = c("successor", "mechcap", "agecap"),
+  relation = "necessity"
+)
+
+nec
+```
+
+必要条件は年齢のみ。
+
+
+## 機械I、年齢II使用
+
+### データフレーム作成（df_qca_2）
+
+まず後継者欠損のデータ控除したデータフレームを作成。
+
+```{r}
+vars <- c("name", "indint", "successor", "mechcap", "agecap2")
+
+# 各変数の欠損数
+colSums(is.na(df_qca[vars]))
+
+# 分析に使用できるケース
+df_qca_2 <- df_qca[complete.cases(df_qca[vars]), vars]
+
+nrow(df_qca_2)
+df_qca_2
+```
+### 肯定アウトカムの分析
+
+#### 真理値表を求める
+
+```{r}
+tt <- truthTable(
+  df_qca_2,
+  outcome = "indint",
+  conditions = c("successor", "mechcap", "agecap2"),
+  incl.cut = 0.80,
+  n.cut = 1,
+  show.cases = TRUE,
+  complete = TRUE
+)
+
+tt
+```
+
+#### 複雑解を求める
+
+```{r}
+sol_complex <- minimize(
+  tt,
+  details = TRUE,
+  show.cases = TRUE
+)
+
+sol_complex
+```
+
+#### 必要条件分析
+
+```{r}
+df_qca_nec <- as.data.frame(
+  df_qca_2[, c(
+    "indint", "successor", "mechcap", "agecap2"
+  )]
+)
+
+nec <- pofind(
+  data = df_qca_nec,
+  outcome = "indint",
+  conditions = c("successor", "mechcap", "agecap2"),
+  relation = "necessity"
+)
+
+nec
+```
+
+年齢Ⅱでは12ケース中11ケースが条件を満たしています。ほとんどすべてのケースが満たす条件なので、必要性の整合度が1.00であっても、必要条件としての実質的な意味は弱くなります。
+
+特にRoNが0.143まで低下している点は重要です。
+
+したがって、今回の結果は、70歳基準の方がケース間の違いを識別するうえで有用であることを示しています。ただし、これだけで70歳という閾値の理論的妥当性が証明されたわけではありません。
+
+
+## 機械II、年齢I使用
+
+### データフレーム作成（df_qca_3）
+
+まず後継者欠損のデータ控除したデータフレームを作成。
+
+```{r}
+vars <- c("name", "indint", "successor", "mechcap2", "agecap")
+
+# 各変数の欠損数
+colSums(is.na(df_qca[vars]))
+
+# 分析に使用できるケース
+df_qca_3 <- df_qca[complete.cases(df_qca[vars]), vars]
+
+nrow(df_qca_3)
+df_qca_3
+```
+
+### 肯定アウトカムの分析
+
+#### 真理値表を求める
+
+```{r}
+tt <- truthTable(
+  df_qca_3,
+  outcome = "indint",
+  conditions = c("successor", "mechcap2", "agecap"),
+  incl.cut = 0.80,
+  n.cut = 1,
+  show.cases = TRUE,
+  complete = TRUE
+)
+
+tt
+```
+
+
+#### 複雑解を求める
+
+```{r}
+sol_complex <- minimize(
+  tt,
+  details = TRUE,
+  show.cases = TRUE
+)
+
+sol_complex
+```
+
+機械条件を緩和することで、整合度を低下させることなく被覆度が改善している。また、後継者ルートが独自に覆っているのはケース2のみ。
+
+
+#### 必要条件分析
+
+```{r}
+df_qca_nec <- as.data.frame(
+  df_qca_3[, c(
+    "indint", "successor", "mechcap2", "agecap"
+  )]
+)
+
+nec <- pofind(
+  data = df_qca_nec,
+  outcome = "indint",
+  conditions = c("successor", "mechcap2", "agecap"),
+  relation = "necessity"
+)
+
+nec
+```
+
+機械の整合度が改善している。
+
+
+## 機械II、年齢II使用
+
+### データフレーム作成（df_qca_4）
+
+まず後継者欠損のデータ控除したデータフレームを作成。
+
+```{r}
+vars <- c("name", "indint", "successor", "mechcap2", "agecap2")
+
+# 各変数の欠損数
+colSums(is.na(df_qca[vars]))
+
+# 分析に使用できるケース
+df_qca_4 <- df_qca[complete.cases(df_qca[vars]), vars]
+
+nrow(df_qca_4)
+df_qca_4
+```
+
+### 肯定アウトカムの分析
+
+#### 真理値表を求める
+
+```{r}
+tt <- truthTable(
+  df_qca_4,
+  outcome = "indint",
+  conditions = c("successor", "mechcap2", "agecap2"),
+  incl.cut = 0.80,
+  n.cut = 1,
+  show.cases = TRUE,
+  complete = TRUE
+)
+
+tt
+```
+
+#### 複雑解を求める
+
+```{r}
+sol_complex <- minimize(
+  tt,
+  details = TRUE,
+  show.cases = TRUE
+)
+
+sol_complex
+```
+機械条件が消え、後継者条件が残った。ただし、被覆度は小さい。
+
+
+#### 必要条件分析
+
+```{r}
+df_qca_nec <- as.data.frame(
+  df_qca_4[, c(
+    "indint", "successor", "mechcap2", "agecap2"
+  )]
+)
+
+nec <- pofind(
+  data = df_qca_nec,
+  outcome = "indint",
+  conditions = c("successor", "mechcap2", "agecap2"),
+  relation = "necessity"
+)
+
+nec
+```
+
+機械条件は必要条件としては相変わらず良好。
+
+
+
+
+# 後継者条件を除いた12ケースの分析
+
+## 機械I、年齢I使用
+
+### データフレーム作成（df_qca_5）
+
+まず後継者欠損のデータ控除したデータフレームを作成。
+
+```{r}
+vars <- c("name", "indint", "successor", "mechcap", "agecap")
+
+# 各変数の欠損数
+colSums(is.na(df_qca[vars]))
+
+# 分析に使用できるケース
+df_qca_5 <- df_qca[complete.cases(df_qca[vars]), vars]
+
+nrow(df_qca_5)
+df_qca_5
+```
+
+
+### 肯定アウトカムの分析
+
+#### 真理値表を求める
+
+```{r}
+tt <- truthTable(
+  df_qca_5,
+  outcome = "indint",
+  conditions = c("mechcap", "agecap"),
+  incl.cut = 0.80,
+  n.cut = 1,
+  show.cases = TRUE,
+  complete = TRUE
+)
+
+tt
+```
+
+#### 複雑解を求める
+
+```{r}
+sol_complex <- minimize(
+  tt,
+  details = TRUE,
+  show.cases = TRUE
+)
+
+sol_complex
+```
+
+後継者条件を抜いても機械条件は維持されている。
+
+
+
+
+#### 必要条件分析
+
+```{r}
+df_qca_nec <- as.data.frame(
+  df_qca_5[, c(
+    "indint", "mechcap", "agecap"
+  )]
+)
+
+nec <- pofind(
+  data = df_qca_nec,
+  outcome = "indint",
+  conditions = c("mechcap", "agecap"),
+  relation = "necessity"
+)
+
+nec
+```
+
+
+## 機械I、年齢II使用
+
+### データフレーム作成（df_qca_6）
+
+まず後継者欠損のデータ控除したデータフレームを作成。
+
+```{r}
+vars <- c("name", "indint", "successor", "mechcap", "agecap2")
+
+# 各変数の欠損数
+colSums(is.na(df_qca[vars]))
+
+# 分析に使用できるケース
+df_qca_6 <- df_qca[complete.cases(df_qca[vars]), vars]
+
+nrow(df_qca_6)
+df_qca_6
+```
+
+### 肯定アウトカムの分析
+
+#### 真理値表を求める
+
+```{r}
+tt <- truthTable(
+  df_qca_6,
+  outcome = "indint",
+  conditions = c("mechcap", "agecap2"),
+  incl.cut = 0.80,
+  n.cut = 1,
+  show.cases = TRUE,
+  complete = TRUE
+)
+
+tt
+```
+
+#### 複雑解を求める
+
+```{r}
+sol_complex <- minimize(
+  tt,
+  details = TRUE,
+  show.cases = TRUE
+)
+
+sol_complex
+```
+
+#### 必要条件分析
+
+```{r}
+df_qca_nec <- as.data.frame(
+  df_qca_6[, c(
+    "indint", "mechcap", "agecap2"
+  )]
+)
+
+nec <- pofind(
+  data = df_qca_nec,
+  outcome = "indint",
+  conditions = c("mechcap", "agecap2"),
+  relation = "necessity"
+)
+
+nec
+```
+
+## 機械II、年齢I使用
+
+### データフレーム作成（df_qca_7）
+
+まず後継者欠損のデータ控除したデータフレームを作成。
+
+```{r}
+vars <- c("name", "indint", "successor", "mechcap2", "agecap")
+
+# 各変数の欠損数
+colSums(is.na(df_qca[vars]))
+
+# 分析に使用できるケース
+df_qca_7 <- df_qca[complete.cases(df_qca[vars]), vars]
+
+nrow(df_qca_7)
+df_qca_7
+```
+
+### 肯定アウトカムの分析
+
+#### 真理値表を求める
+
+```{r}
+tt <- truthTable(
+  df_qca_7,
+  outcome = "indint",
+  conditions = c("mechcap2", "agecap"),
+  incl.cut = 0.80,
+  n.cut = 1,
+  show.cases = TRUE,
+  complete = TRUE
+)
+
+tt
+```
+
+
+#### 複雑解を求める
+
+```{r}
+sol_complex <- minimize(
+  tt,
+  details = TRUE,
+  show.cases = TRUE
+)
+
+sol_complex
+```
+
+後継者条件を外しても機械IIの経路は残る。
+
+#### 必要条件分析
+
+```{r}
+df_qca_nec <- as.data.frame(
+  df_qca_7[, c(
+    "indint", "mechcap2", "agecap"
+  )]
+)
+
+nec <- pofind(
+  data = df_qca_nec,
+  outcome = "indint",
+  conditions = c("mechcap2", "agecap"),
+  relation = "necessity"
+)
+
+nec
+```
+機械IIは必要条件ではない（年齢との組み合わせが必要）。
+
+
+## 機械II、年齢II使用
+
+### データフレーム作成（df_qca_8）
+
+まず後継者欠損のデータ控除したデータフレームを作成。
+
+```{r}
+vars <- c("name", "indint", "successor", "mechcap2", "agecap2")
+
+# 各変数の欠損数
+colSums(is.na(df_qca[vars]))
+
+# 分析に使用できるケース
+df_qca_8 <- df_qca[complete.cases(df_qca[vars]), vars]
+
+nrow(df_qca_8)
+df_qca_8
+```
+
+### 肯定アウトカムの分析
+
+#### 真理値表を求める
+
+```{r}
+tt <- truthTable(
+  df_qca_8,
+  outcome = "indint",
+  conditions = c("mechcap2", "agecap2"),
+  incl.cut = 0.80,
+  n.cut = 1,
+  show.cases = TRUE,
+  complete = TRUE
+)
+
+tt
+```
+
+#### 複雑解を求める
+
+```{r}
+sol_complex <- minimize(
+  tt,
+  details = TRUE,
+  show.cases = TRUE
+)
+
+sol_complex
+```
+
+#### 必要条件分析
+
+```{r}
+df_qca_nec <- as.data.frame(
+  df_qca_8[, c(
+    "indint", "mechcap2", "agecap2"
+  )]
+)
+
+nec <- pofind(
+  data = df_qca_nec,
+  outcome = "indint",
+  conditions = c("mechcap2", "agecap2"),
+  relation = "necessity"
+)
+
+nec
+```
+
+# [ここまでの分析のまとめ]
+
+- 機械と年齢の結合経路には一定の頑健性がある。8通り中7通りで十分条件解に含まれている。
+- 機械Ⅱの方が機械Ⅰよりも多くの個人営農意向ケースを覆う。ただし、年齢Ⅱとの組合せでは整合度が低下する。
+- 後継者の存在も、機械充足とは異なる経路を構成する可能性がある。
+- 年齢閾値の設定は分析結果に影響するため、70歳という基準の根拠を説明する必要がある。
+
+
+
+# 後継者条件を除いた15ケースの分析
+
+## 機械I、年齢I使用
+
+### データフレーム作成（df_qca_9）
+
+まずデータフレームを作成。後継者欠損のデータは控除しない。
+
+```{r}
+vars <- c("name", "indint",  "mechcap", "agecap")
+
+# 分析に使用できるケース
+df_qca_9 <- df_qca[, vars]
+
+nrow(df_qca_9)
+df_qca_9
+```
+### 肯定アウトカムの分析
+
+#### 真理値表を求める
+
+```{r}
+tt <- truthTable(
+  df_qca_9,
+  outcome = "indint",
+  conditions = c("mechcap", "agecap"),
+  incl.cut = 0.80,
+  n.cut = 1,
+  show.cases = TRUE,
+  complete = TRUE
+)
+
+tt
+```
+#### 複雑解を求める
+
+```{r}
+sol_complex <- minimize(
+  tt,
+  details = TRUE,
+  show.cases = TRUE
+)
+
+sol_complex
+```
+
+12ケースの場合よりも被覆度が0.1改善している（論理残余が解消されたため）
+
+#### 必要条件分析
+
+```{r}
+df_qca_nec <- as.data.frame(
+  df_qca_9[, c(
+    "indint", "mechcap", "agecap"
+  )]
+)
+
+nec <- pofind(
+  data = df_qca_nec,
+  outcome = "indint",
+  conditions = c("mechcap", "agecap"),
+  relation = "necessity"
+)
+
+nec
+```
+
+## 機械I、年齢II使用
+
+### データフレーム作成（df_qca_10）
+
+まずデータフレームを作成。後継者欠損のデータは控除しない。
+
+```{r}
+vars <- c("name", "indint",  "mechcap", "agecap2")
+
+# 分析に使用できるケース
+df_qca_10 <- df_qca[, vars]
+
+nrow(df_qca_10)
+df_qca_10
+```
+### 肯定アウトカムの分析
+
+#### 真理値表を求める
+
+```{r}
+tt <- truthTable(
+  df_qca_10,
+  outcome = "indint",
+  conditions = c("mechcap", "agecap2"),
+  incl.cut = 0.80,
+  n.cut = 1,
+  show.cases = TRUE,
+  complete = TRUE
+)
+
+tt
+```
+#### 複雑解を求める
+
+```{r}
+sol_complex <- minimize(
+  tt,
+  details = TRUE,
+  show.cases = TRUE
+)
+
+sol_complex
+```
+
+
+
+#### 必要条件分析
+
+```{r}
+df_qca_nec <- as.data.frame(
+  df_qca_10[, c(
+    "indint", "mechcap", "agecap2"
+  )]
+)
+
+nec <- pofind(
+  data = df_qca_nec,
+  outcome = "indint",
+  conditions = c("mechcap", "agecap2"),
+  relation = "necessity"
+)
+
+nec
+```
+
+
+## 機械II、年齢I使用
+
+### データフレーム作成（df_qca_11）
+
+まずデータフレームを作成。後継者欠損のデータは控除しない。
+
+```{r}
+vars <- c("name", "indint",  "mechcap2", "agecap")
+
+# 分析に使用できるケース
+df_qca_11 <- df_qca[, vars]
+
+nrow(df_qca_11)
+df_qca_11
+```
+### 肯定アウトカムの分析
+
+#### 真理値表を求める
+
+```{r}
+tt <- truthTable(
+  df_qca_11,
+  outcome = "indint",
+  conditions = c("mechcap2", "agecap"),
+  incl.cut = 0.80,
+  n.cut = 1,
+  show.cases = TRUE,
+  complete = TRUE
+)
+
+tt
+```
+#### 複雑解を求める
+
+```{r}
+sol_complex <- minimize(
+  tt,
+  details = TRUE,
+  show.cases = TRUE
+)
+
+sol_complex
+```
+被覆度がだいぶ改善している。
+
+#### 必要条件分析
+
+```{r}
+df_qca_nec <- as.data.frame(
+  df_qca_11[, c(
+    "indint", "mechcap2", "agecap"
+  )]
+)
+
+nec <- pofind(
+  data = df_qca_nec,
+  outcome = "indint",
+  conditions = c("mechcap2", "agecap"),
+  relation = "necessity"
+)
+
+nec
+```
+
+## 機械II、年齢II使用
+
+### データフレーム作成（df_qca_12）
+
+まずデータフレームを作成。後継者欠損のデータは控除しない。
+
+```{r}
+vars <- c("name", "indint",  "mechcap2", "agecap2")
+
+# 分析に使用できるケース
+df_qca_12 <- df_qca[, vars]
+
+nrow(df_qca_12)
+df_qca_12
+```
+### 肯定アウトカムの分析
+
+#### 真理値表を求める
+
+```{r}
+tt <- truthTable(
+  df_qca_12,
+  outcome = "indint",
+  conditions = c("mechcap2", "agecap2"),
+  incl.cut = 0.80,
+  n.cut = 1,
+  show.cases = TRUE,
+  complete = TRUE
+)
+
+tt
+```
+#### 複雑解を求める
+
+```{r}
+sol_complex <- minimize(
+  tt,
+  details = TRUE,
+  show.cases = TRUE
+)
+
+sol_complex
+```
+
+整合度がやや下がった。
+
+#### 必要条件分析
+
+```{r}
+df_qca_nec <- as.data.frame(
+  df_qca_12[, c(
+    "indint", "mechcap2", "agecap2"
+  )]
+)
+
+nec <- pofind(
+  data = df_qca_nec,
+  outcome = "indint",
+  conditions = c("mechcap2", "agecap2"),
+  relation = "necessity"
+)
+
+nec
+```
+
+# [ここまでの分析のまとめ]
+
+後継者条件を除外した場合には、いずれの条件設定でもケース数の拡大によって整合度・被覆度が維持または改善されています。
+
+
+# No.2(三浦氏)の帰結を変更した感度分析
+
+## 機械II、年齢I使用
+
+### データフレーム作成（df_qca_13）
+
+まずデータフレームを作成。後継者欠損のデータは控除しない。
+
+```{r}
+vars <- c("name", "indint",  "mechcap2", "agecap")
+
+# 分析に使用できるケース
+df_qca_13 <- df_qca[, vars]
+
+# 三浦氏の営農意向を0に変更
+df_qca_13[2, 2] <- 0 
+df_qca_13
+```
+
+### 肯定アウトカムの分析
+
+#### 真理値表を求める
+
+```{r}
+tt <- truthTable(
+  df_qca_13,
+  outcome = "indint",
+  conditions = c("mechcap2", "agecap"),
+  incl.cut = 0.80,
+  n.cut = 1,
+  show.cases = TRUE,
+  complete = TRUE
+)
+
+tt
+```
+#### 複雑解を求める
+
+```{r}
+sol_complex <- minimize(
+  tt,
+  details = TRUE,
+  show.cases = TRUE
+)
+
+sol_complex
+```
+
+
+#### 必要条件分析
+
+```{r}
+df_qca_nec <- as.data.frame(
+  df_qca_13[, c(
+    "indint", "mechcap2", "agecap"
+  )]
+)
+
+nec <- pofind(
+  data = df_qca_nec,
+  outcome = "indint",
+  conditions = c("mechcap2", "agecap"),
+  relation = "necessity"
+)
+
+nec
+```
+
+# [ここまでの分析のまとめ]
+なお，ケース2については個人営農継続意向の判断に曖昧さが残るため，帰結を0とした場合についても分析を行った．その結果，機械Ⅱ条件と年齢Ⅰ条件の結合条件の十分性の整合度は1.00のまま維持され，被覆度は0.83から1.00に上昇した．したがって，当該ケースの帰結のコーディングは，結合条件の十分性に関する結果を左右しないことが確認された．
+
+
+# No.18(鈴木君夫氏)の機械条件の感度分析
+
+## 機械I、年齢I使用
+
+### データフレーム作成（df_qca_14）
+
+まずデータフレームを作成。後継者欠損のデータは控除しない。
+
+```{r}
+vars <- c("name", "indint",  "mechcap", "agecap")
+
+# 分析に使用できるケース
+df_qca_14 <- df_qca[, vars]
+
+# 鈴木氏の機械Iを1に変更
+df_qca_14[14, 3] <- 1 
+df_qca_14
+```
+
+### 肯定アウトカムの分析
+
+#### 真理値表を求める
+
+```{r}
+tt <- truthTable(
+  df_qca_14,
+  outcome = "indint",
+  conditions = c("mechcap", "agecap"),
+  incl.cut = 0.80,
+  n.cut = 1,
+  show.cases = TRUE,
+  complete = TRUE
+)
+
+tt
+```
+#### 複雑解を求める
+
+```{r}
+sol_complex <- minimize(
+  tt,
+  details = TRUE,
+  show.cases = TRUE
+)
+
+sol_complex
+```
+
+
+#### 必要条件分析
+
+```{r}
+df_qca_nec <- as.data.frame(
+  df_qca_14[, c(
+    "indint", "mechcap", "agecap"
+  )]
+)
+
+nec <- pofind(
+  data = df_qca_nec,
+  outcome = "indint",
+  conditions = c("mechcap", "agecap"),
+  relation = "necessity"
+)
+
+nec
+```
+
+# [ここまでの分析のまとめ]
+
+なお，田植機の充足判定に曖昧さが残るケースについて，充足とした場合の分析も行った．その結果，機械Ⅰ条件と年齢Ⅰ条件の結合条件の十分性の整合度は1.00のまま維持され，被覆度は0.50から0.67に上昇した．
+
+# 老朽機械を含めた分析
