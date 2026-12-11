@@ -4,13 +4,25 @@ output: html_document
 date: "2026-08-03"
 ---
 
+# データ読み込み
 
+```{r}
+df <- readRDS(
+  "02_processed_data/census_analysis.rds"
+)
+```
+
+# パッケージ準備
+
+```{r}
+library(tidyverse)
+```
 
 
 ```{r}
-library(wooldridge)
-library(tidyverse)
+df |> colnames()
 ```
+
 
 ```{r}
 # (i) 

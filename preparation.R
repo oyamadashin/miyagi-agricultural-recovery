@@ -222,7 +222,12 @@ join_census_tables <- function(farm_size_df, organization_df){
     left_join(
       organization_df |> 
         select(
-          -any_of(c("area_name", "census_year"))
+          -any_of(c(
+            "area_name",
+            "census_year",
+            "prefecture_code",
+            "regional_bureau_code"
+          ))
         ),
       by = "area_code",
       relationship = "one-to-one"
@@ -544,8 +549,64 @@ df <- df |>
 
 
 
+
+# 年齢関連データの結合----
+
+entities_by_age_2010 <- read_excel(
+  "02_processed_data/1-04-22-45_processed.xlsx",
+  col_types = "text"
+)
+
+# 秘匿データ等の処理・不要な列の削除
+entities_by_age_2010 <- entities_by_age_2010 |>
+  convert_entity_columns() |>
+  select(-area_name) |>
+  filter(!is.na(area_code))
+
+# dfに結合
+df <- df |> 
+  left_join(
+    entities_by_age_2010,
+    by = c("census_year", "area_code"),
+    relationship = "one-to-one"
+  )
+
+
+# 土地の状況関連データの結合----
+
+land_2010 <- read_excel(
+  "02_processed_data/1-04-22-08_processed.xlsx",
+  col_types = "text"
+)
+
+# 秘匿データ等の処理・不要な列の削除
+land_2010 <- land_2010 |>
+  convert_entity_columns() |>
+  select(-area_name) |>
+  filter(!is.na(area_code))
+
+# dfに結合
+df <- df |> 
+  left_join(
+    land_2010,
+    by = c("census_year", "area_code"),
+    relationship = "one-to-one"
+  )
+
+
+
 # 分析に使えないデータを取り除く----
 # 202-03はセンサス主要項目が「-（事実なし）」で、
 # 数値変換後に0となるため分析対象から除外
 df <- df |>
   filter(area_code != "202-03")
+
+
+# 普段の分析に使うファイルを生成---- 
+## preparation.Rの内容を更新したときだけ、下記のファイルを生成し直すこと。
+
+
+saveRDS(
+  df,
+  "02_processed_data/census_analysis.rds"
+)
