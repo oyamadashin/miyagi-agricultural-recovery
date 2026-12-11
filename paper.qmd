@@ -861,6 +861,25 @@ machinery_change |>
   )
 ```
 
+```{r individual-entities-na-check}
+machinery_change |> select(c(area_code, individual_entities_2010, individual_entities_2015, individual_entities_2020))
+
+machinery_change |> select(area_code, individual_entities_2015) |> 
+  filter(is.na(individual_entities_2015))
+
+df2 |> filter(census_year == 2020) |> 
+  filter(area_code %in% c("202-19", "202-21", "203-02", "581-00"))
+
+```
+
+2015年時点で個人経営体数が欠損となっている地域が4つあるため、2010と2015で残存率を取ると、4地域分が欠損になる。なお、これらのうち、十三浜村を除く3地域は2020年時点では個人経営体数が公開されている（十三浜村は「調査は行ったが事実のないもの」なので、ようするに0ということ）
+
+4地域は以下の通り
+- 十三浜村(2015年時点で総経営体数は1。内訳は秘匿でXとなっている)
+- 大原村(2015年時点で総経営体数は1。内訳は秘匿でXとなっている)
+- 浦戸村(2015年時点で総経営体数は3。内訳は秘匿でXとなっている)
+- 女川町(2015年時点で総経営体数は2。内訳は秘匿でXとなっている)
+
 ```{r descriptives_individual_2020_2010_ratio}
 #| label: tbl-descriptives-individual-2020-2010-ratio
 #| tbl-cap: "記述統計量（個人経営体残存率（2020/2010））"
