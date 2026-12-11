@@ -20,7 +20,20 @@ library(tidyverse)
 
 
 ```{r}
-df |> colnames()
+df |>
+  filter(
+    census_year == "2010",
+    old_municipality == 1,
+    tsunami_farmland_share > 0,
+    individual_entities > 0
+  ) |>
+  summarise(
+    n_total = n(),
+    n_under_3pct = sum(nonindividual_rate <= 0.03, na.rm = TRUE),
+    n_under_5pct = sum(nonindividual_rate <= 0.05, na.rm = TRUE),
+    n_under_10pct = sum(nonindividual_rate <= 0.10, na.rm = TRUE),
+    n_missing = sum(is.na(nonindividual_rate))
+  )
 ```
 
 

@@ -602,6 +602,96 @@ df <- df |>
   filter(area_code != "202-03")
 
 
+# 東北農経査読1回目後追加変数----
+
+## 年齢関連変数の作成----
+
+df <- df |>
+  mutate(
+    # 70歳未満の経営者数
+    manager_under70 =
+      manager_total -
+      (
+        manager_m_70_74 +
+          manager_m_75_79 +
+          manager_m_80_84 +
+          manager_m_85plus +
+          manager_f_70_74 +
+          manager_f_75_79 +
+          manager_f_80_84 +
+          manager_f_85plus
+      ),
+    
+    # 75歳未満の経営者数
+    manager_under75 =
+      manager_total -
+      (
+        manager_m_75_79 +
+          manager_m_80_84 +
+          manager_m_85plus +
+          manager_f_75_79 +
+          manager_f_80_84 +
+          manager_f_85plus
+      ),
+    
+    # 70歳未満経営者割合
+    manager_under70_rate =
+      manager_under70 / na_if(manager_total, 0),
+    
+    # 75歳未満経営者割合
+    manager_under75_rate =
+      manager_under75 / na_if(manager_total, 0)
+  )
+
+## 経営耕地関連変数の作成----
+
+df <- df |>
+  mutate(
+    # 平均経営耕地面積（aからhaに変換）
+    mean_farm_area =
+      farmland_mean_area_a / 100,
+    
+    # 水田割合
+    paddy_rate =
+      paddy_area / na_if(farmland_area, 0),
+    
+    # 稲作面積割合
+    rice_rate =
+      rice_area / na_if(farmland_area, 0)
+  )
+
+## 非個人経営体関連変数の作成----
+
+df <- df |>
+  mutate(
+    nonindividual_entities =
+      farm_entities_total - individual_entities,
+    
+    nonindividual_rate =
+      nonindividual_entities /
+      na_if(farm_entities_total, 0)
+  )
+
+
+## 規模別経営体割合の作成（追加）----
+# 2ha以上経営体数だけ追加（5ha以上についてはすでに作ってある）
+df <- df |>
+  mutate(
+    entities_over_2_0ha =
+      entities_2_0_3_0ha +
+      entities_3_0_5_0ha +
+      entities_over_5_0ha,
+    
+    entities_over_2_0ha_rate =
+      entities_over_2_0ha /
+      na_if(entities_total, 0),
+    
+    entities_over_5_0ha_rate =
+      entities_over_5_0ha /
+      na_if(entities_total, 0)
+  )
+
+
 # 普段の分析に使うファイルを生成---- 
 ## preparation.Rの内容を更新したときだけ、下記のファイルを生成し直すこと。
 
