@@ -1,0 +1,345 @@
+---
+title: "census_reanalysis"
+output: html_document
+date: "2026-12-14"
+---
+
+査読1回目後、センサス分析のやり直し。
+
+
+# ライブラリ
+
+```{r}
+library(tidyverse)
+```
+
+# データ読み込み
+
+```{r}
+df <- readRDS(
+  "02_processed_data/census_analysis.rds"
+)
+```
+
+
+# 回帰用データフレームの作成
+
+## 2010年の説明変数を取り出す
+```{r}
+df_explanatory <- df |>
+  filter(
+    census_year == "2010",
+    old_municipality == "1",
+    !is.na(tsunami_farmland_share)
+  ) |>
+  select(
+    area_code,
+    area_name,
+    tsunami_farmland_share,
+    c_one,
+    c_four,
+    production_support,
+    individual_tractor_owner_share_min,
+    individual_rice_transplanter_owner_share_min,
+    individual_combine_owner_share_min,
+    individual_machine_owner_share_mean_min,
+    manager_under70_rate,
+    manager_under75_rate,
+    mean_farm_area,
+    paddy_rate,
+    nonindividual_rate
+  )
+```
+
+
+## 各年の経営体数を横持ちに変換する
+
+```{r}
+df_entities <- df |>
+  filter(
+    old_municipality == "1",
+    census_year %in% c("2010", "2015", "2020")
+  ) |>
+  select(
+    area_code,
+    census_year,
+    individual_entities,
+    farm_entities_total
+  ) |>
+  pivot_wider(
+    names_from = census_year,
+    values_from = c(
+      individual_entities,
+      farm_entities_total
+    )
+  )
+```
+
+## 二つのデータフレームを結合する
+
+```{r}
+df_regression <- df_explanatory |>
+  left_join(
+    df_entities,
+    by = "area_code",
+    relationship = "one-to-one"
+  )
+```
+
+
+## 残存率変数を作成する
+
+```{r}
+df_regression <- df_regression |>
+  mutate(
+    individual_2015_2010_ratio =
+      individual_entities_2015 /
+      na_if(individual_entities_2010, 0),
+
+    individual_2020_2010_ratio =
+      individual_entities_2020 /
+      na_if(individual_entities_2010, 0),
+
+    total_2015_2010_ratio =
+      farm_entities_total_2015 /
+      na_if(farm_entities_total_2010, 0),
+
+    total_2020_2010_ratio =
+      farm_entities_total_2020 /
+      na_if(farm_entities_total_2010, 0)
+  )
+```
+
+
+## 確認
+
+行数と地域コードの数は一致するか？　→　する
+```{r}
+df_regression |>
+  summarise(
+    n = n(),
+    n_area = n_distinct(area_code)
+  )
+```
+
+欠損はあるか？　→　2015年残存率は4地域がNA（前回分析と同様）
+
+```{r}
+colSums(is.na(df_regression))
+```
+記述統計量
+
+```{r}
+df_regression |>
+  select(
+    individual_2015_2010_ratio,
+    individual_2020_2010_ratio,
+    total_2015_2010_ratio,
+    total_2020_2010_ratio
+  ) |>
+  summary()
+```
+
+
+# M1 コンバイン所有割合の影響
+
+```{r}
+m1 <- lm(
+  individual_2015_2010_ratio ~
+    tsunami_farmland_share +
+    individual_combine_owner_share_min,
+  data = df_regression
+)
+
+m1 |> summary()
+
+nobs(m1)
+
+# HC3ロバスト標準誤差
+lmtest::coeftest(
+  m1,
+  vcov. = sandwich::vcovHC(m1, type = "HC3")
+)
+```
+
+# M2 機械所有割合平均の影響
+
+```{r}
+m2 <- lm(
+  individual_2015_2010_ratio ~
+    tsunami_farmland_share +
+    individual_machine_owner_share_mean_min,
+  data = df_regression
+)
+
+m2 |> summary()
+
+nobs(m2)
+
+# HC3ロバスト標準誤差
+lmtest::coeftest(
+  m2,
+  vcov. = sandwich::vcovHC(m2, type = "HC3")
+)
+```
+
+コンバインを機械所有平均に差し替えても有意性は残る。
+
+# M3 M1 + 経営規模 + 復興変数
+
+```{r}
+m3 <- lm(
+  individual_2015_2010_ratio ~
+    tsunami_farmland_share +
+    individual_combine_owner_share_min +
+    manager_under70_rate +
+    mean_farm_area +
+    paddy_rate +
+    nonindividual_rate +
+    c_one +
+    c_four +
+    production_support,
+  data = df_regression
+)
+
+m3 |> summary()
+
+nobs(m3)
+
+# HC3ロバスト標準誤差
+lmtest::coeftest(
+  m3,
+  vcov. = sandwich::vcovHC(m3, type = "HC3")
+)
+```
+
+# M4 M2 + 経営規模 + 復興変数
+
+```{r}
+m4 <- lm(
+  individual_2015_2010_ratio ~
+    tsunami_farmland_share +
+    individual_machine_owner_share_mean_min +
+    manager_under70_rate +
+    mean_farm_area +
+    paddy_rate +
+    nonindividual_rate +
+    c_one +
+    c_four +
+    production_support,
+  data = df_regression
+)
+
+m4 |> summary()
+
+nobs(m4)
+
+# HC3ロバスト標準誤差
+lmtest::coeftest(
+  m4,
+  vcov. = sandwich::vcovHC(m4, type = "HC3")
+)
+```
+
+機械関連の有意が完全に消えてしまった。耕地面積だけが残る結果だ。
+
+## M3の結果解釈（変数の入れ替えその1）
+
+```{r}
+m_base <- lm(
+  individual_2015_2010_ratio ~
+    tsunami_farmland_share +
+    individual_combine_owner_share_min,
+  data = df_regression
+)
+
+m_age <- update(
+  m_base, . ~ . + manager_under70_rate
+)
+
+m_area <- update(
+  m_base, . ~ . + mean_farm_area
+)
+
+m_paddy <- update(
+  m_base, . ~ . + paddy_rate
+)
+
+m_nonindividual <- update(
+  m_base, . ~ . + nonindividual_rate
+)
+
+m_all <- update(
+  m_base, . ~ . +
+    manager_under70_rate +
+    mean_farm_area +
+    paddy_rate +
+    nonindividual_rate
+)
+
+modelsummary::modelsummary(
+  list(
+    "Base" = m_base,
+    "Age" = m_age,
+    "Area" = m_area,
+    "Paddy" = m_paddy,
+    "Nonindividual" = m_nonindividual,
+    "All" = m_all
+  ),
+  vcov = "HC3",
+  stars = TRUE
+)
+```
+
+mean_farm_areaやpaddy_rateを入れると、コンバインの影響が消える
+→　コンバインはこれらの代理変数として機能していた？
+
+paddy_areaの影響も最終的には消えてしまうので、コンバインはmean_farm_areaの代理変数だったということだろうか。
+
+でも、平均経営規模が大きいと個人経営体が残存しやすい、とはどういうことだろう？　単純に、体力があるから、ということ？
+
+
+
+
+## M3の結果解釈（変数の入れ替えその2）
+
+
+```{r}
+m_area_age <- update(
+  m_area, . ~ . + manager_under70_rate
+)
+
+m_area_paddy <- update(
+  m_area, . ~ . + paddy_rate
+)
+
+m_area_nonindividual <- update(
+  m_area, . ~ . + nonindividual_rate
+)
+
+modelsummary::modelsummary(
+  list(
+    "Area" = m_area,
+    "Area + Age" = m_area_age,
+    "Area + Paddy" = m_area_paddy,
+    "Area + Nonindividual" = m_area_nonindividual,
+    "All" = m_all
+  ),
+  vcov = "HC3",
+  stars = TRUE
+)
+```
+
+平均経営耕地面積 ──（＋）──→ 個人経営体残存率
+       ↑                            ↑
+      （＋）                       （－）
+       │                            │
+       └── 非個人経営体割合 ───────┘
+       
+ こういう関係があるとする。すると、非個人経営体割合を統制しないとバックドア経路が開いたままなので、平均耕地面積から個人経営体残存率に与える影響が見えにくくなってしまう。
+ 
+ この仮説と整合的な結果だといえる。
+ 
+ 
+ 
+ 

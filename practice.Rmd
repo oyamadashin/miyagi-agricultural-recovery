@@ -6,10 +6,10 @@ date: "2026-08-03"
 
 # データ読み込み
 
+
+
 ```{r}
-df <- readRDS(
-  "02_processed_data/census_analysis.rds"
-)
+df_regression |> colnames()
 ```
 
 # パッケージ準備

@@ -810,42 +810,142 @@ mean_farm_areaが0の地域。そもそも農業経営体が存在しない。
 
 ## 機械関連変数の作成
 
-### 機械所有の独立性を仮定しない場合
+トラクター、田植機、コンバインの所有割合の平均を機械充足指標とする。
 
-棒の長さを固定したまま、全経営体数という枠内で棒の重なりを最小化・最大化すると考えればよい。
-下限値：できるだけ重ならないように配置したときの重なり
-上限値：できるだけ重なるように配置したときの重なり
+根拠：
+- コンバイン以外の機械所有状況を考慮しているという点で、コンバイン所有割合を回帰の主要変数とする場合よりはQCAの機械II条件と整合性がある。
+- 2種機械所有経営体割合の上限・下限を求めることは可能だが（実際にやってみたが）、理屈が複雑だし、推定誤差もかなり大きい。
+- 集計データなので、個々の経営体が何種類機械を持っているかは基本的にわからない。地域全体として機械がどれくら充足されているかを示す指標としよう。
 
-
-
-
-
-
-
-### 機械所有の独立性を仮定した場合
-
-トラクター、田植機、コンバインの所有確率をそれぞれ (p_T, p_P, p_C) とし、2機種以上所有確率を次のように求める（所有確率=所有経営体割合とする）。
-→わかりやすいけれど、機械所有の独立性を仮定する必要がある。
-
-p_2　=　p_T * p_P + p_T * p_C + p_P * p_C - 2 * p_T * p_P * p_C
-
+### 変数作成
 
 ```{r}
-# （まだ機械所有割合関連の変数をつくってないのでこのコードは実行できない。）
+# 機種別の所有個人経営体数の下限値
 df <- df |>
   mutate(
-    # 機械Ⅰ：独立性を仮定した3機種所有指標
-    mechcap_rate_indep =
-      tractor_rate_lb *
-      rice_transplanter_rate_lb *
-      combine_rate_lb,
+    individual_tractor_owners_min =
+      pmax(0, tractor_entities - nonindividual_entities),
 
-    # 機械Ⅱ：独立性を仮定した2機種以上所有指標
-    mechcap2_rate_indep =
-      tractor_rate_lb * rice_transplanter_rate_lb +
-      tractor_rate_lb * combine_rate_lb +
-      rice_transplanter_rate_lb * combine_rate_lb -
-      2 * mechcap_rate_indep
+    individual_rice_transplanter_owners_min =
+      pmax(0, rice_transplanter_entities - nonindividual_entities),
+
+    individual_combine_owners_min =
+      pmax(0, combine_entities - nonindividual_entities)
+  )
+
+# 機種別の所有個人経営体割合の下限値
+df <- df |>
+  mutate(
+    individual_tractor_owner_share_min =
+      individual_tractor_owners_min /
+      na_if(individual_entities, 0),
+
+    individual_rice_transplanter_owner_share_min =
+      individual_rice_transplanter_owners_min /
+      na_if(individual_entities, 0),
+
+    individual_combine_owner_share_min =
+      individual_combine_owners_min /
+      na_if(individual_entities, 0)
+  )
+
+
+# 主要3機種の所有割合の平均値
+df <- df |>
+  mutate(
+    individual_machine_owner_share_mean_min = (
+      individual_tractor_owner_share_min +
+      individual_rice_transplanter_owner_share_min +
+      individual_combine_owner_share_min
+    ) / 3
   )
 ```
 
+#### 記述統計量
+
+```{r}
+df |>
+  filter(
+    census_year == "2010",
+    old_municipality == 1,
+    individual_entities > 0
+  ) |>
+  select(
+    individual_tractor_owner_share_min,
+    individual_rice_transplanter_owner_share_min,
+    individual_combine_owner_share_min,
+    individual_machine_owner_share_mean_min
+  ) |>
+  summary()
+```
+#### ヒストグラム
+```{r}
+df |>
+  filter(
+    census_year == "2010",
+    old_municipality == 1,
+    individual_entities > 0
+  ) |>
+  select(
+    individual_tractor_owner_share_min,
+    individual_rice_transplanter_owner_share_min,
+    individual_combine_owner_share_min,
+    individual_machine_owner_share_mean_min
+  ) |>
+  pivot_longer(
+    everything(),
+    names_to = "machine",
+    values_to = "share"
+  ) |>
+  ggplot(aes(x = share)) +
+  geom_histogram(
+    binwidth = 0.05,
+    boundary = 0,
+    color = "white"
+  ) +
+  facet_wrap(~ machine, ncol = 2) +
+  scale_x_continuous(limits = c(0, 1)) +
+  theme_bw()
+```
+#### コンバインとの相関
+
+```{r}
+df |>
+  filter(
+    census_year == "2010",
+    old_municipality == 1,
+    individual_entities > 0
+  ) |>
+  select(
+    individual_tractor_owner_share_min,
+    individual_rice_transplanter_owner_share_min,
+    individual_combine_owner_share_min,
+    individual_machine_owner_share_mean_min
+  ) |>
+  cor(use = "complete.obs") |>
+  round(3)
+```
+
+#### 経営規模変数との関連
+
+```{r}
+df |>
+  filter(
+    census_year == "2010",
+    old_municipality == 1,
+    individual_entities > 0
+  ) |>
+  select(
+    individual_machine_owner_share_mean_min,
+    individual_combine_owner_share_min,
+    manager_under70_rate,
+    mean_farm_area,
+    paddy_rate,
+    nonindividual_rate,
+    tsunami_farmland_share
+  ) |>
+  cor(use = "complete.obs") |>
+  round(3)
+```
+
+機械所有状況が規模の大きさの代理指標になっていた可能性は否定できない。

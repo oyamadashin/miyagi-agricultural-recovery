@@ -691,6 +691,49 @@ df <- df |>
       na_if(entities_total, 0)
   )
 
+## 機械関連変数の作成----
+# 機種別の所有個人経営体数の下限値
+df <- df |>
+  mutate(
+    individual_tractor_owners_min =
+      pmax(0, tractor_entities - nonindividual_entities),
+    
+    individual_rice_transplanter_owners_min =
+      pmax(0, rice_transplanter_entities - nonindividual_entities),
+    
+    individual_combine_owners_min =
+      pmax(0, combine_entities - nonindividual_entities)
+  )
+
+# 機種別の所有個人経営体割合の下限値
+df <- df |>
+  mutate(
+    individual_tractor_owner_share_min =
+      individual_tractor_owners_min /
+      na_if(individual_entities, 0),
+    
+    individual_rice_transplanter_owner_share_min =
+      individual_rice_transplanter_owners_min /
+      na_if(individual_entities, 0),
+    
+    individual_combine_owner_share_min =
+      individual_combine_owners_min /
+      na_if(individual_entities, 0)
+  )
+
+
+# 主要3機種の所有割合の平均値
+df <- df |>
+  mutate(
+    individual_machine_owner_share_mean_min = (
+      individual_tractor_owner_share_min +
+        individual_rice_transplanter_owner_share_min +
+        individual_combine_owner_share_min
+    ) / 3
+  )
+
+
+
 
 # 普段の分析に使うファイルを生成---- 
 ## preparation.Rの内容を更新したときだけ、下記のファイルを生成し直すこと。
