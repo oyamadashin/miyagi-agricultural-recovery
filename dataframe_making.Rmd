@@ -9,18 +9,21 @@ preparation.Rファイルの下書き。
 
 # 2026/12/11以前までのpreparation.Rファイルの中身
 
+# パッケージ読み込み
 ```{r}
-# パッケージ読み込み----
 library(tidyverse)
 library(readxl) # Excelデータを読み込む
 library(car) # VIFを求めるのに使う
 library(sandwich) # ロバスト標準誤差で必要
 library(lmtest) # ロバスト標準誤差で必要
 library(scales) # 図表作成に使う
+library(readxl)
+```
 
-# インポート----
+# データインポート
 
-## いったんすべて文字列として読み込む----
+```{r}
+## いったんすべて文字列として読み込む
 # （数値データはあとで数値に変えた方が安全）
 
 by_farm_size_2010 <- read_excel(
@@ -57,11 +60,13 @@ by_organization_type_2020 <- read_excel(
   "02_processed_data/entities_by_organization_type_2020_miyagi_processed.xlsx",
   col_types = "text"
 )
+```
 
-# 前処理の続き----
+# 前処理
 
-## # 2020年データのarea_codeを作成する----
+## 2020年データのarea_codeを作成する
 
+```{r}
 # 2020年、2025年データはarea_codeの構成要素がばらばらの列に入っているので、結合する。
 
 by_farm_size_2020 <- by_farm_size_2020 |> 
@@ -140,7 +145,11 @@ by_organization_type_2020 <- by_organization_type_2020 |>
     -former_municipality_code
   )
 
-## 事実不詳・未調査・秘匿・空欄の処理----
+```
+
+## 事実不詳・未調査・秘匿・空欄の処理
+
+```{r}
 # まずは変換用の関数をつくる
 
 convert_entity_columns <- function(df) {
@@ -190,10 +199,11 @@ by_organization_type_2010 <- convert_entity_columns(by_organization_type_2010)
 by_organization_type_2015 <- convert_entity_columns(by_organization_type_2015)
 by_organization_type_2020 <- convert_entity_columns(by_organization_type_2020)
 
+```
 
+# データ結合
 
-# データ結合----
-
+```{r}
 # まず、「刈田郡」のように、見出しとしてのみ使われていて具体的なデータもarea_codeも持たない行を削除する。
 
 by_farm_size_2010 <- by_farm_size_2010 |>
@@ -272,11 +282,13 @@ df <- bind_rows(
   census_2025
 ) |>
   arrange(area_code, census_year)
+```
 
+## 追加の前処理
 
-# 追加の前処理----
+### old_municipalityをつくる
 
-## old_municipalityをつくる----
+```{r}
 # 旧市区町村単位のデータかどうかを示すold_municipalityをつくる。
 
 upper_level_codes <- c(
@@ -305,9 +317,10 @@ df <- df |>
       TRUE ~ NA_integer_
     )
   )
+```
 
-## 2020年センサスの大規模層区分を2010, 2015年センサスに合わせる----
-
+### 2020年センサスの大規模層区分を2010, 2015年センサスに合わせる
+```{r}
 df <- df |> 
   mutate(
     entities_over_100_0ha = if_else(
@@ -317,9 +330,12 @@ df <- df |>
     )
   )
 
+```
 
 
-## 大規模層経営体数（大規模の基準は複数設定）----
+### 大規模層経営体数（大規模の基準は複数設定）
+
+```{r}
 df <- df |>
   mutate(
     entities_over_5_0ha =
@@ -353,10 +369,12 @@ df <- df |>
       entities_over_100_0ha
   )
 
+```
 
 
-# 津波被災農地面積データの結合----
+## 津波被災農地面積データの結合
 
+```{r}
 # 旧市区町村ごとの農地面積
 farmland_total_by_kcity <- read_csv("02_processed_data/farmland_total_by_kcity.csv")
 
@@ -418,10 +436,12 @@ df <- df |>
 
 df <- df |>
   filter(!(kcity_code == "00" & has_subarea))
+```
 
+## 津波被災田データの結合
 
-# 津波被災田データの結合----
-library(readxl)
+```{r}
+
 
 # 旧市区町村ごとの田面積
 paddy_total <- read_excel("02_processed_data/paddy_area.xlsx",
@@ -495,10 +515,12 @@ df <- df |>
              tsunami_paddy_share),
     by = "area_code"
   )
+```
 
 
-# c-1、c-4事業実施地域データの結合----
+## c-1、c-4事業実施地域データの結合
 
+```{r}
 c_one_four <- read_csv("02_processed_data/c1_c4_production_support_check.csv")
 
 df <- df |>
@@ -510,10 +532,11 @@ df <- df |>
              production_support),
     by = "area_code"
   )
+```
 
+## 機械所有データの結合
 
-# 機械所有データの結合----
-
+```{r}
 entities_by_agricultural_machinery_2010 <- read_excel(
   "02_processed_data/entities_by_agricultural_machinery_2010_miyagi_processed.xlsx",
   col_types = "text"
@@ -557,13 +580,12 @@ df <- df |>
     entities_by_agricultural_machinery,
     by = c("census_year", "area_code")
   )
+```
 
 
+## 年齢関連データの結合
 
-
-
-# 年齢関連データの結合----
-
+```{r}
 entities_by_age_2010 <- read_excel(
   "02_processed_data/1-04-22-45_processed.xlsx",
   col_types = "text"
@@ -582,10 +604,13 @@ df <- df |>
     by = c("census_year", "area_code"),
     relationship = "one-to-one"
   )
+```
 
 
-# 土地の状況関連データの結合----
+## 土地の状況関連データの結合
 
+
+```{r}
 land_2010 <- read_excel(
   "02_processed_data/1-04-22-08_processed.xlsx",
   col_types = "text"
@@ -605,27 +630,22 @@ df <- df |>
     relationship = "one-to-one"
   )
 
+```
 
 
-# 分析に使えないデータを取り除く----
+# 分析に使えないデータを取り除く
+
+```{r}
 # 202-03はセンサス主要項目が「-（事実なし）」で、
 # 数値変換後に0となるため分析対象から除外
 df <- df |>
   filter(area_code != "202-03")
-
-
-# 普段の分析に使うファイルを生成---- 
-## preparation.Rの内容を更新したときだけ、下記のファイルを生成し直すこと。
-
-
-
-
 ```
 
 
 
 
-# 東北農経査読1回目後追加変数
+# 変数追加作成
 
 ## 年齢関連変数の作成
 
