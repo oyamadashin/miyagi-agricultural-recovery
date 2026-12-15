@@ -8,3 +8,6 @@
 01_raw_data/MA0002_2010_2010_04
 01_raw_data/tsunami
 02_processed_data/GIS/
+
+# 大容量センサスデータ（集落単位データ）
+01_raw_data/SA3119_2010_2025_00
