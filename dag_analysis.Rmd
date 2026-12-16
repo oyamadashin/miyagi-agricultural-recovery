@@ -1,0 +1,201 @@
+---
+title: "dag_analysis"
+output: html_document
+date: "2026-12-16"
+---
+
+
+
+# データ読み込み
+
+```{r}
+df <- readRDS(
+  "02_processed_data/census_analysis.rds"
+)
+```
+
+
+# 回帰用データフレームの作成
+
+## 2010年の説明変数を取り出す
+```{r}
+df_explanatory <- df |>
+  filter(
+    census_year == "2010",
+    old_municipality == "1",
+    !is.na(tsunami_farmland_share)
+  ) |>
+  select(
+    area_code,
+    area_name,
+    tsunami_farmland_share,
+    c_one,
+    c_four,
+    production_support,
+    individual_tractor_owner_share_min,
+    individual_rice_transplanter_owner_share_min,
+    individual_combine_owner_share_min,
+    individual_machine_owner_share_mean_min,
+    manager_under70_rate,
+    manager_under75_rate,
+    mean_farm_area,
+    paddy_rate,
+    nonindividual_rate,
+    successor_rate
+  )
+```
+
+
+## 各年の経営体数を横持ちに変換する
+
+```{r}
+df_entities <- df |>
+  filter(
+    old_municipality == "1",
+    census_year %in% c("2010", "2015", "2020")
+  ) |>
+  select(
+    area_code,
+    census_year,
+    individual_entities,
+    farm_entities_total
+  ) |>
+  pivot_wider(
+    names_from = census_year,
+    values_from = c(
+      individual_entities,
+      farm_entities_total
+    )
+  )
+```
+
+## 二つのデータフレームを結合する
+
+```{r}
+df_regression <- df_explanatory |>
+  left_join(
+    df_entities,
+    by = "area_code",
+    relationship = "one-to-one"
+  )
+```
+
+
+## 残存率変数を作成する
+
+```{r}
+df_regression <- df_regression |>
+  mutate(
+    individual_2015_2010_ratio =
+      individual_entities_2015 /
+      na_if(individual_entities_2010, 0),
+
+    individual_2020_2010_ratio =
+      individual_entities_2020 /
+      na_if(individual_entities_2010, 0),
+
+    total_2015_2010_ratio =
+      farm_entities_total_2015 /
+      na_if(farm_entities_total_2010, 0),
+
+    total_2020_2010_ratio =
+      farm_entities_total_2020 /
+      na_if(farm_entities_total_2010, 0)
+  )
+```
+
+
+# DAGに基づく探索的分析
+## DAG検討用データフレームの作成
+
+```{r}
+df_dag <- df_regression |>
+  transmute(
+    area_code,
+    area_name,
+    M = individual_combine_owner_share_min,
+    S = mean_farm_area,
+    P = paddy_rate,
+    N = nonindividual_rate,
+    A = manager_under70_rate,
+    H = successor_rate,
+    I = individual_2015_2010_ratio,
+    T = tsunami_farmland_share
+  )
+```
+
+## 欠損値の確認
+
+```{r}
+df_dag |>
+  summarise(
+    across(M:T, ~ sum(is.na(.x)))
+  )
+```
+
+```{r}
+df_dag_complete <- df_dag |>
+  drop_na(M:T)
+
+nrow(df_dag)
+nrow(df_dag_complete)
+```
+
+```{r}
+df_dag |>
+  filter(is.na(H) | is.na(I)) |>
+  select(area_code, area_name, H, I, T)
+```
+
+欠損があるのはこれらの地域（七ヶ浜も入ってしまっている）
+
+
+## 相関行列
+
+```{r}
+cor_matrix <- df_dag_complete |>
+  select(M:T) |>
+  cor(method = "pearson")
+
+round(cor_matrix, 3)
+```
+
+おおむね、仮説と正負は一致する傾向だが、一部反対のものもある（とくにP → N）。
+また、後継者は全体的に相関が低い。
+
+
+
+
+## 津波被災程度を統制した偏相関
+
+```{r}
+# 津波被災程度を統制した偏相関
+df_dag_residuals <- df_dag_complete |>
+  transmute(
+    across(
+      c(M, S, P, N, A, H, I),
+      ~ residuals(lm(.x ~ T))
+    )
+  )
+
+df_dag_residuals |>
+  cor() |>
+  round(3)
+
+
+# 単相関からどの程度変化したか
+cor_raw <- df_dag_complete |>
+  select(M, S, P, N, A, H, I) |>
+  cor()
+
+cor_partial <- df_dag_residuals |>
+  cor()
+
+round(cor_partial - cor_raw, 3)
+```
+
+
+津波被災程度を統制すると、I（残存率）系の相関が全体的に大きくなる傾向（I × M, S, P, A)。
+とくに、I × (M, S, P)については、媒介変数であるTを統制したことにより、相関が際立つ要因なったのではないか。
+
+

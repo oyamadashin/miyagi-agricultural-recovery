@@ -269,6 +269,55 @@
 | AB   | 樹園地のある経営体数               | `orchard_n`           |
 | AC   | 樹園地・面積                       | `orchard_area`        |
 
+## 後継者関連変数
+
+### 1．地域情報・基本項目
+
+| 列   | 現在の変数名       | 変更後の変数名         |
+| ---- | ------------------ | ---------------------- |
+| A    | key                | `key`                  |
+| B    | pref               | `pref`                 |
+| C    | city               | `city`                 |
+| D    | kcity              | `kcity`                |
+| E    | rcom               | `rcom`                 |
+| F    | pref_name          | `pref_name`            |
+| G    | city_name          | `city_name`            |
+| H    | kcity_name         | `kcity_name`           |
+| I    | rcom_name          | `rcom_name`            |
+| J    | データ年次         | `census_year`          |
+| K    | 合計               | `successor_total`      |
+| L    | 同居後継者がいる計 | `coresident_successor` |
+
+### 2．男女別・農業従事日数別の項目
+
+| 列   | 項目               | 変更後の変数名        |
+| ---- | ------------------ | --------------------- |
+| M    | 男・小計           | `successor_m_total`   |
+| N    | 男・従事しなかった | `successor_m_0`       |
+| O    | 男・1～29日        | `successor_m_1_29`    |
+| P    | 男・30～59日       | `successor_m_30_59`   |
+| Q    | 男・60～99日       | `successor_m_60_99`   |
+| R    | 男・100～149日     | `successor_m_100_149` |
+| S    | 男・150～199日     | `successor_m_150_199` |
+| T    | 男・200～249日     | `successor_m_200_249` |
+| U    | 男・250日以上      | `successor_m_250plus` |
+| V    | 女・小計           | `successor_f_total`   |
+| W    | 女・従事しなかった | `successor_f_0`       |
+| X    | 女・1～29日        | `successor_f_1_29`    |
+| Y    | 女・30～59日       | `successor_f_30_59`   |
+| Z    | 女・60～99日       | `successor_f_60_99`   |
+| AA   | 女・100～149日     | `successor_f_100_149` |
+| AB   | 女・150～199日     | `successor_f_150_199` |
+| AC   | 女・200～249日     | `successor_f_200_249` |
+| AD   | 女・250日以上      | `successor_f_250plus` |
+
+### 3．他出農業後継者関連の項目
+
+| 列   | 項目                                       | 変更後の変数名          |
+| ---- | ------------------------------------------ | ----------------------- |
+| AE   | 同居後継者がいない・他出農業後継者がいる   | `nonresident_successor` |
+| AF   | 同居後継者がいない・他出農業後継者がいない | `no_successor`          |
+
 ## 査読対応用農業構造変数
 
 | 変数名（案）               | 内容                   | 位置づけ         |
@@ -283,3 +332,6 @@
 | `nonindividual_rate`       | 非個人経営体割合       | 統制・頑健性確認 |
 | `entities_over_2_0ha_rate` | 2ha以上経営体割合      | 代替指標         |
 | `entities_over_5_0ha_rate` | 5ha以上経営体割合      | 代替指標         |
+
+
+

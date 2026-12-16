@@ -130,7 +130,6 @@ by_organization_type_2020 <- by_organization_type_2020 |>
 
 ## 事実不詳・未調査・秘匿・空欄の処理----
 # まずは変換用の関数をつくる
-
 convert_entity_columns <- function(df) {
   df |>
     mutate(
@@ -154,8 +153,8 @@ convert_entity_columns <- function(df) {
           # 調査したが事実なし
           x[x %in% c("-", "－")] <- "0"
           
-          # 事実不詳・未調査・秘匿・空欄
-          x[x %in% c("", "...", "…", "X", "x")] <- NA_character_
+          # 事実不詳・未調査・秘匿・空欄等
+          x[x %in% c("", "...", "…", "X", "x", "@", "＠")] <- NA_character_
           
           parse_number(
             x,
@@ -165,7 +164,6 @@ convert_entity_columns <- function(df) {
       )
     )
 }
-
 
 # 次に、この関数をそれぞれのデータセットに適用する
 
@@ -593,7 +591,47 @@ df <- df |>
     relationship = "one-to-one"
   )
 
+# 後継者関連データの結合----
+# データの読み込みと宮城県データの抽出
+df_successor <- read_excel(
+  "01_raw_data/SA3119_2010_2025_00.xlsx",
+  col_types = "text"
+) |>
+  filter(pref == "04")
 
+# 旧市区町村単位のデータの抽出
+df_successor <- df_successor |>
+  filter(
+    rcom == "000",
+    city != "000",
+    kcity != "00"
+  )
+
+# area_codeの作成
+df_successor <- df_successor |>
+  mutate(
+    area_code = str_c(city, kcity, sep = "-")
+  )
+
+# 結合キー以外の地域情報変数を削除
+df_successor <- df_successor |>
+  select(
+    census_year,
+    area_code,
+    successor_total:no_successor
+  )
+
+# 秘匿データ等を処理・数値型に変換
+df_successor <- convert_entity_columns(df_successor)
+
+
+# dfに結合
+df <- df |> 
+  left_join(
+    df_successor,
+    by = c("census_year", "area_code"),
+    relationship = "one-to-one"
+  )
 
 # 分析に使えないデータを取り除く----
 # 202-03はセンサス主要項目が「-（事実なし）」で、
@@ -690,6 +728,32 @@ df <- df |>
       entities_over_5_0ha /
       na_if(entities_total, 0)
   )
+
+## 後継者がいる農家割合等の作成----
+
+df <- df |>
+  mutate(
+    # 後継者がいる農家数
+    successor_n =
+      coresident_successor +
+      nonresident_successor,
+    
+    # 後継者がいる農家割合
+    successor_rate =
+      successor_n /
+      na_if(successor_total, 0),
+    
+    # 同居後継者がいる農家割合
+    coresident_successor_rate =
+      coresident_successor /
+      na_if(successor_total, 0),
+    
+    # 同居後継者がおらず、他出農業後継者がいる農家割合
+    nonresident_successor_rate =
+      nonresident_successor /
+      na_if(successor_total, 0)
+  )
+
 
 ## 機械関連変数の作成----
 # 機種別の所有個人経営体数の下限値
