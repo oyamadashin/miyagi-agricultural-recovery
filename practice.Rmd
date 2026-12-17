@@ -14,6 +14,31 @@ df <- readRDS(
 
 
 
+```{r}
+# 1. 偏差値を整数で返す自作関数
+hensachi <- function(x) {
+  round(50 + 10 * (x - mean(x)) / sd(x))
+}
+
+hensachi <- function(x) {
+  round(50 + 10 * (x - mean(x)) / sqrt(mean((x - mean(x))^2)))
+}
+
+# 2. サンプルデータ
+japanese_history <- c(73, 61, 14, 41, 49)
+biology <- c(59, 73, 47, 38, 63)
+
+# 3. データフレーム作成
+df <- data.frame(
+  japanese_history,
+  biology,
+  jh_hensachi = hensachi(japanese_history),
+  bio_hensachi = hensachi(biology)
+)
+
+# 4. 生物より日本史の偏差値が高い学生を取り出す
+df[df$jh_hensachi > df$bio_hensachi, ]
+```
 
 
 

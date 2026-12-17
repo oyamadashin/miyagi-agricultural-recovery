@@ -4,6 +4,14 @@ output: html_document
 date: "2026-12-16"
 ---
 
+# パッケージ読み込み
+rdsファイルを読み込むだけではパッケージは読み込まれないので注意。
+
+```{r}
+library(tidyverse)
+library(ppcor)
+```
+
 
 
 # データ読み込み
@@ -106,7 +114,9 @@ df_regression <- df_regression |>
 
 
 # DAGに基づく探索的分析
-## DAG検討用データフレームの作成
+
+## DAG検討用データ全体の俯瞰
+### DAG検討用データフレームの作成
 
 ```{r}
 df_dag <- df_regression |>
@@ -124,7 +134,7 @@ df_dag <- df_regression |>
   )
 ```
 
-## 欠損値の確認
+### 欠損値の確認
 
 ```{r}
 df_dag |>
@@ -150,7 +160,7 @@ df_dag |>
 欠損があるのはこれらの地域（七ヶ浜も入ってしまっている）
 
 
-## 相関行列
+### 相関行列
 
 ```{r}
 cor_matrix <- df_dag_complete |>
@@ -166,7 +176,7 @@ round(cor_matrix, 3)
 
 
 
-## 津波被災程度を統制した偏相関
+### 津波被災程度を統制した偏相関
 
 ```{r}
 # 津波被災程度を統制した偏相関
@@ -199,3 +209,113 @@ round(cor_partial - cor_raw, 3)
 とくに、I × (M, S, P)については、媒介変数であるTを統制したことにより、相関が際立つようになったのではないか。
 
 
+## 個別DAGの検討
+
+### No.18・20：津波被災による機械充足度の関連の遮蔽
+
+```{r}
+# 単相関
+cor(
+  df_dag_complete$M,
+  df_dag_complete$I
+)
+
+# 津波被災程度を統制
+pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T)
+)
+
+# 津波被災程度と水田農業への特化度を統制
+pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T, P)
+)
+```
+
+Tを統制するとMとIの相関が0.245→0.436に増加（No.18, 20と整合的な結果）
+
+Pも統制すると相関が0.106に減少
+→　No.5のフォークにより、MとIの間に疑似相関が生じていたのでは？
+
+### No.5：水田農業への特化度による機械充足度の関連への影響（フォーク）
+
+```{r}
+# 水田農業への特化度のみを統制
+ppcor::pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(P)
+)
+```
+
+Pだけ統制してもやはり相関は低い(r = 0.154)。
+No.5のフォークが発生している疑いあり。
+
+Gから直接Mに行くNo.18より、あいだにPを挟むNo.20の方が、No.5と整合的なので、適切かもしれない。
+
+
+### No.17 ：津波被災による水田農業特化度の関連の遮蔽
+
+
+```{r}
+# 単相関
+cor(
+  df_dag_complete$P,
+  df_dag_complete$I
+)
+
+# 津波被災程度を統制
+pcor.test(
+  df_dag_complete$P,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T)
+)
+
+```
+TをコントロールするとPとIのrが0.197 → 0.571に増加
+→　No.17に整合的な結果。
+
+
+### No.19・21：経営規模と個人経営体残存率の関係
+
+```{r}
+# 単相関
+cor(
+  df_dag_complete$S,
+  df_dag_complete$I
+)
+
+# 津波被災程度を統制
+pcor.test(
+  df_dag_complete$S,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T)
+)
+
+# 水田農業への特化度を統制
+pcor.test(
+  df_dag_complete$S,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(P)
+)
+
+
+# 津波被災程度と水田農業への特化度を統制
+pcor.test(
+  df_dag_complete$S,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T, P)
+)
+```
+Tを統制するとSとIの相関が0.174→0.357に増加（No.19, 21と整合的な結果）
+
+Pを統制するとSとIの相関が0.174→0.106に減少(No.21と整合しない結果)。
+→ No.22と整合的な結果
+
+TとPを統制すると相関が0.242に減少
+
+
+### No.1 
