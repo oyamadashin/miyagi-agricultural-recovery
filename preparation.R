@@ -1,10 +1,7 @@
 # パッケージ読み込み----
 library(tidyverse)
 library(readxl) # Excelデータを読み込む
-library(car) # VIFを求めるのに使う
-library(sandwich) # ロバスト標準誤差で必要
-library(lmtest) # ロバスト標準誤差で必要
-library(scales) # 図表作成に使う
+
 
 # インポート----
 
@@ -117,13 +114,13 @@ by_organization_type_2020 <- by_organization_type_2020 |>
 
 # 不要になった municipality_code,former_municipality_codeを削除
 by_farm_size_2020 <- by_farm_size_2020 |> 
-  select(
+  dplyr::select(
     -municipality_code,
     -former_municipality_code
   )
 
 by_organization_type_2020 <- by_organization_type_2020 |> 
-  select(
+  dplyr::select(
     -municipality_code,
     -former_municipality_code
   )
@@ -219,7 +216,7 @@ join_census_tables <- function(farm_size_df, organization_df){
   farm_size_df |> 
     left_join(
       organization_df |> 
-        select(
+        dplyr::select(
           -any_of(c(
             "area_name",
             "census_year",
@@ -379,7 +376,7 @@ tsunami_farmland_by_kcity |>
 df <- df |>
   left_join(
     tsunami_farmland_by_kcity |>
-      select(area_code, 
+      dplyr::select(area_code, 
              farmland_total_by_kcity, 
              tunami_farmland_total_by_kcity,
              tsunami_farmland_share),
@@ -442,11 +439,11 @@ paddy_total |> count(area_code) |> filter(n > 1)
 tsunami_paddy |> count(area_code) |> filter(n > 1)
 
 # 結合前に、必要な列だけ抽出
-paddy_total <- paddy_total |> select(
+paddy_total <- paddy_total |> dplyr::select(
   c(area_code, paddy_area_ha)
 )
 
-tsunami_paddy <- tsunami_paddy |> select(
+tsunami_paddy <- tsunami_paddy |> dplyr::select(
   c(area_code, tsunami_paddy_ha)
 )
 
@@ -475,7 +472,7 @@ tsunami_paddy |>
 df <- df |>
   left_join(
     tsunami_paddy |>
-      select(area_code, 
+      dplyr::select(area_code, 
              paddy_area_ha, 
              tsunami_paddy_ha,
              tsunami_paddy_share),
@@ -490,7 +487,7 @@ c_one_four <- read_csv("02_processed_data/c1_c4_production_support_check.csv")
 df <- df |>
   left_join(
     c_one_four |>
-      select(area_code, 
+      dplyr::select(area_code, 
              c_one,
              c_four,
              production_support),
@@ -515,7 +512,7 @@ entities_by_agricultural_machinery <- bind_rows(
   entities_by_agricultural_machinery_2010,
   entities_by_agricultural_machinery_2015
 ) |> 
-  select(
+  dplyr::select(
     census_year,
     area_code,
     rice_transplanter_entities,
@@ -558,7 +555,7 @@ entities_by_age_2010 <- read_excel(
 # 秘匿データ等の処理・不要な列の削除
 entities_by_age_2010 <- entities_by_age_2010 |>
   convert_entity_columns() |>
-  select(-area_name) |>
+  dplyr::select(-area_name) |>
   filter(!is.na(area_code))
 
 # dfに結合
@@ -580,7 +577,7 @@ land_2010 <- read_excel(
 # 秘匿データ等の処理・不要な列の削除
 land_2010 <- land_2010 |>
   convert_entity_columns() |>
-  select(-area_name) |>
+  dplyr::select(-area_name) |>
   filter(!is.na(area_code))
 
 # dfに結合
@@ -615,7 +612,7 @@ df_successor <- df_successor |>
 
 # 結合キー以外の地域情報変数を削除
 df_successor <- df_successor |>
-  select(
+  dplyr::select(
     census_year,
     area_code,
     successor_total:no_successor

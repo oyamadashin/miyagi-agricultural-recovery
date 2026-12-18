@@ -10,6 +10,7 @@ rdsファイルを読み込むだけではパッケージは読み込まれな�
 ```{r}
 library(tidyverse)
 library(ppcor)
+library(dagitty)
 ```
 
 
@@ -33,7 +34,7 @@ df_explanatory <- df |>
     old_municipality == "1",
     !is.na(tsunami_farmland_share)
   ) |>
-  select(
+  dplyr::select(
     area_code,
     area_name,
     tsunami_farmland_share,
@@ -62,7 +63,7 @@ df_entities <- df |>
     old_municipality == "1",
     census_year %in% c("2010", "2015", "2020")
   ) |>
-  select(
+  dplyr::select(
     area_code,
     census_year,
     individual_entities,
@@ -154,7 +155,7 @@ nrow(df_dag_complete)
 ```{r}
 df_dag |>
   filter(is.na(H) | is.na(I)) |>
-  select(area_code, area_name, H, I, T)
+  dplyr::select(area_code, area_name, H, I, T)
 ```
 
 欠損があるのはこれらの地域（七ヶ浜も入ってしまっている）
@@ -164,7 +165,7 @@ df_dag |>
 
 ```{r}
 cor_matrix <- df_dag_complete |>
-  select(M:T) |>
+  dplyr::select(M:T) |>
   cor(method = "pearson")
 
 round(cor_matrix, 3)
@@ -195,7 +196,7 @@ df_dag_residuals |>
 
 # 単相関からどの程度変化したか
 cor_raw <- df_dag_complete |>
-  select(M, S, P, N, A, H, I) |>
+  dplyr::select(M, S, P, N, A, H, I) |>
   cor()
 
 cor_partial <- df_dag_residuals |>
@@ -211,7 +212,7 @@ round(cor_partial - cor_raw, 3)
 
 ## 個別DAGの検討
 
-### No.18・20：津波被災による機械充足度の関連の遮蔽
+### 検討1:No.18・20：T経路がM,Iに与える影響
 
 ```{r}
 # 単相関
@@ -233,6 +234,8 @@ pcor.test(
   df_dag_complete$I,
   df_dag_complete |> dplyr::select(T, P)
 )
+
+
 ```
 
 Tを統制するとMとIの相関が0.245→0.436に増加（No.18, 20と整合的な結果）
@@ -240,9 +243,15 @@ Tを統制するとMとIの相関が0.245→0.436に増加（No.18, 20と整合�
 Pも統制すると相関が0.106に減少
 →　No.5のフォークにより、MとIの間に疑似相関が生じていたのでは？
 
-### No.5：水田農業への特化度による機械充足度の関連への影響（フォーク）
+### 検討2:No.5：P経路がM,Iに与える影響
 
 ```{r}
+# 単相関
+cor(
+  df_dag_complete$M,
+  df_dag_complete$I
+)
+
 # 水田農業への特化度のみを統制
 ppcor::pcor.test(
   df_dag_complete$M,
@@ -257,7 +266,7 @@ No.5のフォークが発生している疑いあり。
 Gから直接Mに行くNo.18より、あいだにPを挟むNo.20の方が、No.5と整合的なので、適切かもしれない。
 
 
-### No.17 ：津波被災による水田農業特化度の関連の遮蔽
+### 検討3:No.17 ：T経路がP-Iに与える影響
 
 
 ```{r}
@@ -279,7 +288,7 @@ TをコントロールするとPとIのrが0.197 → 0.571に増加
 →　No.17に整合的な結果。
 
 
-### No.19・21：経営規模と個人経営体残存率の関係
+### 検討4:No.19・21：T, P経路がS, Iに与える影響
 
 ```{r}
 # 単相関
@@ -318,4 +327,515 @@ Pを統制するとSとIの相関が0.174→0.106に減少(No.21と整合しな�
 TとPを統制すると相関が0.242に減少
 
 
-### No.1 
+### 検討5:No.1・No.4・no.7：S, T, P経路がM, Iに与える影響
+
+```{r}
+# 単相関
+cor(
+  df_dag_complete$M,
+  df_dag_complete$I
+)
+
+# 経営規模を統制
+pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(S)
+)
+
+# 津波被災程度と経営規模を統制
+pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T,S)
+)
+
+# 津波被災程度と水田農業への特化度と経営規模を統制
+pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T, P, S)
+)
+```
+MとIの単相関係数は0.245であり，Sを統制すると0.187に低下した．この結果はNo.1・4・7と整合的である．Sを統制した後も正の相関が残ることから，No.7のような直接経路と媒介経路が併存する構造も考えられる．ただし，偏相関係数は統計的に有意ではなく，現段階ではこれらの競合仮説を識別できない．
+
+Tのみを統制した場合，MとIの偏相関係数は0.436であったが，Sを追加すると0.336に低下した．また，TとPを統制した場合にも，Sの追加によって偏相関係数は0.106から0.029に低下した．いずれの条件下でもSの統制によってMとIの正の関連が弱まるという点で，No.1・4・7と整合的な結果が得られた．ただし，T・P・Sを統制した場合には偏相関係数がほぼゼロとなるため，No.7の直接経路の存在を積極的に支持する結果は得られていない．なお，Sが交絡変数であるか媒介変数であるかは，この分析からは識別できない．
+
+
+
+### 検討6:No.6：S経路がM, Nに与える影響
+
+
+```{r}
+# 単相関
+cor(
+  df_dag_complete$M,
+  df_dag_complete$N
+)
+
+# Sを統制
+ppcor::pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$N,
+  df_dag_complete |> dplyr::select(S)
+)
+
+# TとPを統制
+ppcor::pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$N,
+  df_dag_complete |> dplyr::select(T, P)
+)
+
+# T、P、Sを統制
+ppcor::pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$N,
+  df_dag_complete |> dplyr::select(T, P, S)
+)
+
+
+# T、S、Nを統制
+ppcor::pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T, S, N)
+)
+
+# T、P、S、Nを統制
+ppcor::pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T, P, S, N)
+)
+```
+
+Sを統制するとMとNの相関係数は−0.199から−0.583に変化した．また，TとPを統制した状態でも，Sを追加することで偏相関係数は0.079から−0.276に変化した．いずれの場合もSの統制によってMとNの関連が負の方向に大きく変化しており，No.6のコライダー仮説と整合的である．ただし，この結果のみからSがコライダーであると確定することはできない．
+
+
+### 検討7:No.3:N経路がM-Iに与える影響
+
+```{r}
+# 単相関
+cor(
+  df_dag_complete$M,
+  df_dag_complete$I
+)
+
+# 非個人経営体割合を統制
+ppcor::pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(N)
+)
+
+# 津波被災程度と非個人経営体割合を統制
+ppcor::pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T, N)
+)
+
+# 津波被災程度、水田農業への特化度、
+# 非個人経営体割合を統制
+ppcor::pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T, P, N)
+)
+```
+
+Nを統制してもM,Iの相関は0.245→0.218に微減するだけ。No.3の交絡経路が強く作用していることを示唆する結果は得られなかった．
+
+Sを統制するとMとNの負の相関が強まった．また，Sを統制していない場合にはNの追加統制によるMとIの相関係数の変化は小さかったが，Sを統制している場合には大きく低下した．これらの結果はNo.6のコライダー仮説と整合的である．ただし，因果構造を一意に識別したものではない．
+
+### 検討8:No.2 N経路がS, Iに与える影響
+
+```{r}
+# 単相関
+cor(
+  df_dag_complete$S,
+  df_dag_complete$I
+)
+
+# Nを統制
+ppcor::pcor.test(
+  df_dag_complete$S,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(N)
+)
+
+# T、Pを統制
+ppcor::pcor.test(
+  df_dag_complete$S,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T, P)
+)
+
+# T、P、Nを統制
+ppcor::pcor.test(
+  df_dag_complete$S,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T, P, N)
+)
+```
+
+### 検討9:No.8:S経路がP, Iに与える影響
+
+```{r}
+# 単相関
+cor(
+  df_dag_complete$P,
+  df_dag_complete$I
+)
+
+# Sを統制
+ppcor::pcor.test(
+  df_dag_complete$P,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(S)
+)
+
+# Tを統制
+ppcor::pcor.test(
+  df_dag_complete$P,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T)
+)
+
+# T、Sを統制
+ppcor::pcor.test(
+  df_dag_complete$P,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T, S)
+)
+
+# T、Nを統制
+ppcor::pcor.test(
+  df_dag_complete$P,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T, N)
+)
+
+# T、N、Sを統制
+ppcor::pcor.test(
+  df_dag_complete$P,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T, N, S)
+)
+```
+
+Sのみを統制した場合、およびTを統制した状態でSを追加統制した場合には、PとIの相関係数の低下は小さかった。一方、TとNを統制した状態でSを追加統制すると、相関係数は0.530から0.191へと大幅に低下した。この結果は、No.2とNo.8を組み合わせた因果構造と整合的である。Sの統制による媒介経路の遮断とコライダー経路の開放が相殺し合っていた可能性がある。
+
+
+```{r}
+# PとSの単相関
+cor(
+  df_dag_complete$P,
+  df_dag_complete$S
+)
+
+# Nを統制
+ppcor::pcor.test(
+  df_dag_complete$P,
+  df_dag_complete$S,
+  df_dag_complete |> dplyr::select(N)
+)
+
+# T、Nを統制
+ppcor::pcor.test(
+  df_dag_complete$P,
+  df_dag_complete$S,
+  df_dag_complete |> dplyr::select(T, N)
+)
+```
+
+PとSの単相関は0.402であったが，Nを統制すると0.725に上昇し，TとNを統制しても0.642という強い正の相関が維持された．また，TとNを統制した状態でSを追加統制すると，PとIの相関は0.530から0.191に低下した．これらの結果はNo.8の媒介経路と整合的である．Nを統制しない場合に相関の低下が小さかったのは，Sの統制による媒介経路の遮断とコライダー経路の開放が相殺し合っていた可能性がある．
+
+### 検討10:No.9, 10, 11
+
+```{r}
+# PとIの単相関
+cor(
+  df_dag_complete$P,
+  df_dag_complete$I
+)
+
+# Nを統制
+ppcor::pcor.test(
+  df_dag_complete$P,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(N)
+)
+
+# Mを統制
+ppcor::pcor.test(
+  df_dag_complete$P,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(M)
+)
+
+# N, Mを統制
+ppcor::pcor.test(
+  df_dag_complete$P,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(N, M)
+)
+
+# Tを統制
+ppcor::pcor.test(
+  df_dag_complete$P,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T)
+)
+
+
+# T, Nを統制
+ppcor::pcor.test(
+  df_dag_complete$P,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T, N)
+)
+
+
+# T, Mを統制
+ppcor::pcor.test(
+  df_dag_complete$P,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T, M)
+)
+
+# T, N, Mを統制
+ppcor::pcor.test(
+  df_dag_complete$P,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(T, N, M)
+)
+```
+
+検討3の結果を踏まえ，Tを統制した上でPとIの関連を検討した．偏相関係数は0.571であり，Nを追加統制すると0.530，Mを追加統制すると0.421，NとMの両方を追加統制すると0.380となった．
+
+以上の結果から，Mを介した経路がPとIの正の関連の一部を説明している可能性がある．ただし，NとMを追加統制しても正の関連が残ることから，No.9〜11で想定した媒介経路だけではPとIの関連を十分に説明できない．また，Nの統制による変化は，No.9およびNo.11で想定した負の媒介経路とは必ずしも整合的ではない．
+
+### 検討11: No. 12, 13, 16: Hによる負の媒介経路
+
+```{r}
+# 3つのDGAに共通するAとHの関連確認
+cor(df_dag_complete$A, df_dag_complete$H)
+
+# No.12：AとMの関連
+cor(df_dag_complete$A, df_dag_complete$M)
+
+ppcor::pcor.test(
+  df_dag_complete$A,
+  df_dag_complete$M,
+  df_dag_complete |> dplyr::select(H)
+)
+
+# No.13：AとIの関連
+cor(df_dag_complete$A, df_dag_complete$I)
+
+ppcor::pcor.test(
+  df_dag_complete$A,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(H)
+)
+
+# No.16：AとSの関連
+cor(df_dag_complete$A, df_dag_complete$S)
+
+ppcor::pcor.test(
+  df_dag_complete$A,
+  df_dag_complete$S,
+  df_dag_complete |> dplyr::select(H)
+)
+
+# Aを統制したHとMの関連
+ppcor::pcor.test(
+  df_dag_complete$H,
+  df_dag_complete$M,
+  df_dag_complete |> dplyr::select(A)
+)
+
+# Aを統制したHとIの関連
+ppcor::pcor.test(
+  df_dag_complete$H,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(A)
+)
+
+# Aを統制したHとSの関連
+ppcor::pcor.test(
+  df_dag_complete$H,
+  df_dag_complete$S,
+  df_dag_complete |> dplyr::select(A)
+)
+```
+
+
+AとHの単相関係数は0.005であり，両者の間にほとんど線形の関連はみられなかった．また，Hを統制しても，AとMの相関係数は0.285から0.288，AとIは0.071から0.072，AとSは0.497から0.499へとわずかに変化したにすぎなかった．
+
+さらに，Aを統制した場合のHとM，HとI，HとSの偏相関係数はそれぞれ0.175，−0.133，0.115であり，いずれも統計的に有意ではなかった．
+
+以上より，Hを介した負の経路によってAの正の効果が覆い隠されているというNo.12・13・16の仮説を支持する結果は得られなかった．
+
+### 検討12:No.14, 15
+
+```{r}
+# 両DAGに共通するHとIの関連
+cor(df_dag_complete$H, df_dag_complete$I)
+
+# No.14：HとMの関連
+cor(df_dag_complete$H, df_dag_complete$M)
+
+# No.15：HとSの関連
+cor(df_dag_complete$H, df_dag_complete$S)
+
+# No.14：MとIの関連
+cor(df_dag_complete$M, df_dag_complete$I)
+
+ppcor::pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(H)
+)
+
+# No.15：SとIの関連
+cor(df_dag_complete$S, df_dag_complete$I)
+
+ppcor::pcor.test(
+  df_dag_complete$S,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(H)
+)
+```
+HとM，HとSの単相関係数はそれぞれ0.169，0.102であったが，HとIの単相関係数は仮説に反して−0.133であった．また，Hを統制すると，MとIの相関係数は0.245から0.274へ，SとIの相関係数は0.174から0.191へと，いずれもわずかに増加した．以上の結果は，Hを共通原因とする経路がMとI，SとIの間に正の関連を生じさせているというNo.14，15の仮説を支持するものではない．
+
+# 統合DAGの検討
+
+## 統合モデル1：M → S
+
+```{r}
+dag1 <- dagitty("dag {
+  G [latent]
+
+  G -> P
+  G -> S
+  G -> T
+
+  P -> M
+  P -> S
+  P -> I
+
+  M -> S
+  M -> I
+
+  S -> I
+
+  N -> S
+  N -> I
+
+  T -> I
+}")
+
+impliedConditionalIndependencies(dag1)
+
+```
+
+## 統合モデル2：S → M
+
+```{r}
+dag2 <- dagitty("dag {
+  G [latent]
+
+  G -> P
+  G -> S
+  G -> T
+
+  P -> M
+  P -> S
+  P -> I
+
+  S -> M
+  M -> I
+
+  S -> I
+
+  N -> S
+  N -> I
+
+  T -> I
+}")
+
+impliedConditionalIndependencies(dag2)
+```
+
+# 両モデルが示唆する独立性の検証
+
+## (N,P), (N, T)の独立性の検証(両モデル共通)
+
+```{r}
+# NとPの単相関
+cor.test(df_dag_complete$N, df_dag_complete$P)
+
+# NとTの単相関
+cor.test(df_dag_complete$N, df_dag_complete$T)
+```
+
+NとPの単相関は負で有意→NとPは独立になっていない。
+
+
+## (M, N)の独立性の検証
+
+```{r}
+# 単相関
+cor.test(df_dag_complete$M, df_dag_complete$N)
+
+# Pを統制
+ppcor::pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$N,
+  df_dag_complete |> dplyr::select(P)
+)
+
+# PとSを統制
+ppcor::pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$N,
+  df_dag_complete |> dplyr::select(P, S)
+)
+```
+M, Nの単相関は有意ではない（が、負の相関はみられる）。
+Pを統制すると相関がほぼゼロになる。
+PとSを統制すると有意な負の相関が現れる（モデル2に矛盾）
+
+## (M, T)の独立性の検証
+
+```{r}
+# 単相関
+cor.test(df_dag_complete$M, df_dag_complete$T)
+
+# Pを統制
+ppcor::pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$T,
+  df_dag_complete |> dplyr::select(P)
+)
+
+# PとSを統制
+ppcor::pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$T,
+  df_dag_complete |> dplyr::select(P, S)
+)
+```
+
+MとTの単相関は正で有意。
+Pを統制すると有意でなくなる（モデル1と整合的）。
+PとSを統制しても有意でなくなる（モデル2と整合的）。
+
+
+条件付き独立を検討すると、総合的にモデル1の方がまし。
+ただし、MとPが独立でなかったのでその理由付けが必要。
+
+

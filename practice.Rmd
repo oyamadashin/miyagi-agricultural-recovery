@@ -13,6 +13,25 @@ df <- readRDS(
 ```
 
 
+```{r}
+cor(
+  df_dag_complete$M,
+  df_dag_complete$N
+)
+
+cor(
+  df_dag_complete$P,
+  df_dag_complete$N
+)
+
+pcor.test(
+  df_dag_complete$P,
+  df_dag_complete$N,
+  df_dag_complete |> dplyr::select(S)
+)
+```
+
+
 
 ```{r}
 # 1. 偏差値を整数で返す自作関数
