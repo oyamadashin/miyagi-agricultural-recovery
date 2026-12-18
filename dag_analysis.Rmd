@@ -839,3 +839,41 @@ PとSを統制しても有意でなくなる（モデル2と整合的）。
 ただし、MとPが独立でなかったのでその理由付けが必要。
 
 
+## (N, P)の関係のさらなる検討
+
+```{r}
+ggplot(df_dag_complete, aes(x = P, y = N)) +
+  geom_point() +
+  geom_smooth(method = "lm", se = TRUE)
+```
+
+
+ひとつの地域に引きずられて負の相関が生まれている？
+
+```{r}
+df_dag_sensitivity <- df_dag_complete |>
+  filter(N < 0.25)
+
+# 単相関
+cor.test(
+  df_dag_sensitivity$P,
+  df_dag_sensitivity$N
+)
+
+# Sを統制した偏相関
+pcor.test(
+  df_dag_sensitivity$P,
+  df_dag_sensitivity$N,
+  df_dag_sensitivity |> dplyr::select(S)
+)
+```
+
+```{r}
+cor.test(
+  df_dag_complete$P,
+  df_dag_complete$N,
+  method = "spearman",
+  exact = FALSE
+)
+```
+
