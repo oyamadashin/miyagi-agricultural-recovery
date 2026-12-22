@@ -11,6 +11,7 @@ rdsファイルを読み込むだけではパッケージは読み込まれな�
 library(tidyverse)
 library(ppcor)
 library(dagitty)
+library(modelsummary)
 ```
 
 
@@ -124,14 +125,19 @@ df_dag <- df_regression |>
   transmute(
     area_code,
     area_name,
-    M = individual_combine_owner_share_min,
+    M = individual_machine_owner_share_mean_min,
+    M_combine = individual_combine_owner_share_min,
     S = mean_farm_area,
     P = paddy_rate,
     N = nonindividual_rate,
     A = manager_under70_rate,
+    A75 = manager_under75_rate,
     H = successor_rate,
     I = individual_2015_2010_ratio,
-    T = tsunami_farmland_share
+    T = tsunami_farmland_share,
+    c1 = c_one,
+    c4 = c_four,
+    ps = production_support
   )
 ```
 
@@ -140,13 +146,13 @@ df_dag <- df_regression |>
 ```{r}
 df_dag |>
   summarise(
-    across(M:T, ~ sum(is.na(.x)))
+    across(M:ps, ~ sum(is.na(.x)))
   )
 ```
 
 ```{r}
 df_dag_complete <- df_dag |>
-  drop_na(M:T)
+  drop_na(M:ps)
 
 nrow(df_dag)
 nrow(df_dag_complete)
@@ -165,7 +171,7 @@ df_dag |>
 
 ```{r}
 cor_matrix <- df_dag_complete |>
-  dplyr::select(M:T) |>
+  dplyr::select(M:ps) |>
   cor(method = "pearson")
 
 round(cor_matrix, 3)
@@ -770,7 +776,7 @@ dag2 <- dagitty("dag {
 impliedConditionalIndependencies(dag2)
 ```
 
-# 両モデルが示唆する独立性の検証
+# 両モデルが示唆する独立性の検証(n=49)
 
 ## (N,P), (N, T)の独立性の検証(両モデル共通)
 
@@ -877,3 +883,657 @@ cor.test(
 )
 ```
 
+leave-one-out分析
+
+```{r}
+loo_cor <- sapply(
+  seq_len(nrow(df_dag_complete)),
+  function(i) {
+    cor(
+      df_dag_complete$P[-i],
+      df_dag_complete$N[-i]
+    )
+  }
+)
+
+summary(loo_cor)
+
+plot(
+  loo_cor,
+  xlab = "除外した地域の行番号",
+  ylab = "Pearsonの相関係数"
+)
+
+abline(h = 0, lty = 2)
+abline(
+  h = cor(df_dag_complete$P, df_dag_complete$N),
+  col = "red",
+  lty = 2
+)
+```
+
+やはり1地域の影響で相関にバイアスが出ていたのは明らか。
+
+
+# 感度分析（n = 48）
+
+## 使用データフレーム
+```{r}
+df_dag_sensitivity <- df_dag_complete |>
+  filter(N < 0.25) # N割合の大きい1地域を除外
+```
+
+## (N,P), (N, T)の独立性の検証(両モデル共通)
+
+```{r}
+# NとPの単相関
+cor.test(df_dag_sensitivity$N, df_dag_sensitivity$P)
+
+# NとTの単相関
+cor.test(df_dag_sensitivity$N, df_dag_sensitivity$T)
+```
+
+## (M, N)の独立性の検証
+
+```{r}
+# 単相関
+cor.test(df_dag_sensitivity$M, df_dag_sensitivity$N)
+
+# Pを統制
+ppcor::pcor.test(
+  df_dag_sensitivity$M,
+  df_dag_sensitivity$N,
+  df_dag_sensitivity |> dplyr::select(P)
+)
+
+# PとSを統制
+ppcor::pcor.test(
+  df_dag_sensitivity$M,
+  df_dag_sensitivity$N,
+  df_dag_sensitivity |> dplyr::select(P, S)
+)
+```
+
+
+## (M, T)の独立性の検証
+
+```{r}
+# 単相関
+cor.test(df_dag_sensitivity$M, df_dag_sensitivity$T)
+
+# Pを統制
+ppcor::pcor.test(
+  df_dag_sensitivity$M,
+  df_dag_sensitivity$T,
+  df_dag_sensitivity |> dplyr::select(P)
+)
+
+# PとSを統制
+ppcor::pcor.test(
+  df_dag_sensitivity$M,
+  df_dag_sensitivity$T,
+  df_dag_sensitivity |> dplyr::select(P, S)
+)
+```
+
+
+# 回帰によるDAGの検証
+
+## n = 49での検証
+
+
+```{r}
+# 単回帰
+r1 <- lm(I ~ M, data = df_dag_complete)
+
+# 統合モデル1
+r2 <- lm(I ~ M + P, data = df_dag_complete)
+r3 <- lm(I ~ M + P + T, data = df_dag_complete)
+r4 <- lm(I ~ M + P + T + N, data = df_dag_complete)
+
+# 統合モデル2
+r5 <- lm(I ~ M + P + S, data = df_dag_complete)
+r6 <- lm(I ~ M + P + S + T + N, data = df_dag_complete)
+
+
+models <- list(
+  "R1" = r1,
+  "R2" = r2,
+  "R3" = r3,
+  "R4" = r4,
+  "R5" = r5,
+  "R6" = r6
+)
+
+modelsummary(
+  models,
+  vcov = "HC3",
+  statistic = "conf.int",
+  stars = TRUE,
+  fmt = 3
+)
+```
+
+## n = 48での検証
+
+```{r}
+df_dag_sensitivity <- df_dag_complete |>
+  filter(N < 0.25) # N割合の大きい1地域を除外
+
+# 単回帰
+r1 <- lm(I ~ M, data = df_dag_sensitivity)
+
+# 統合モデル1
+r2 <- lm(I ~ M + P, data = df_dag_sensitivity)
+r3 <- lm(I ~ M + P + T, data = df_dag_sensitivity)
+r4 <- lm(I ~ M + P + T + N, data = df_dag_sensitivity)
+
+# 統合モデル2
+r5 <- lm(I ~ M + P + S, data = df_dag_sensitivity)
+r6 <- lm(I ~ M + P + S + T + N, data = df_dag_sensitivity)
+
+# 経営規模を追加
+r7 <- lm(I ~ M + P + T + S,
+         data = df_dag_sensitivity)
+
+# 機械充足度を除外
+r8 <- lm(I ~ P + T + N + S,
+         data = df_dag_sensitivity)
+
+models <- list(
+  "R1" = r1,
+  "R2" = r2,
+  "R3" = r3,
+  "R4" = r4,
+  "R5" = r5,
+  "R6" = r6,
+  "R7" = r7,
+  "R8" = r8
+)
+
+modelsummary(
+  models,
+  vcov = "HC3",
+  statistic = "conf.int",
+  stars = TRUE,
+  fmt = 3
+)
+```
+
+
+
+# 【再分析】
+
+DAGを作り直したので分析しなおす。
+
+## ①	M←S→I
+
+```{r}
+# ① M←S→I
+# 予測：Sを統制するとMとIの相関が低下する
+
+# 単相関
+cor(
+  df_dag_complete$M,
+  df_dag_complete$I
+)
+
+# 経営規模を統制
+pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(S)
+)
+```
+
+
+## ②	M←N→I
+
+```{r}
+# ② M←N→I
+# 予測：Nを統制するとMとIの相関が低下する
+
+# 単相関
+cor(
+  df_dag_complete$M,
+  df_dag_complete$I
+)
+
+# 非個人経営体割合を統制
+pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(N)
+)
+```
+
+
+## ③	M←H→I
+
+```{r}
+# ③	M←H→I
+# 予測：Hを統制するとMとIの相関が低下する
+
+# 単相関
+cor(
+  df_dag_complete$M,
+  df_dag_complete$I
+)
+
+# 非個人経営体割合を統制
+pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(H)
+)
+```
+
+## ④	M←A→I
+
+
+```{r}
+# ④	M←A→I
+# 予測：Aを統制するとMとIの相関が低下する
+
+# 単相関
+cor(
+  df_dag_complete$M,
+  df_dag_complete$I
+)
+
+# 非個人経営体割合を統制
+pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(A)
+)
+```
+
+### ④-2 M←A75→I
+
+```{r}
+# ④	2M←A75→I
+# 予測：Aを統制するとMとIの相関が低下する
+
+# 単相関
+cor(
+  df_dag_complete$M,
+  df_dag_complete$I
+)
+
+# 非個人経営体割合を統制
+pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(A75)
+)
+```
+
+## ⑤	M←P→I
+
+```{r}
+# ⑤	M←P→I
+# 予測：Pを統制するとMとIの相関が低下する
+
+# 単相関
+cor(
+  df_dag_complete$M,
+  df_dag_complete$I
+)
+
+# 非個人経営体割合を統制
+pcor.test(
+  df_dag_complete$M,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(P)
+)
+```
+
+## ⑥N→M→IとN→S←M
+
+```{r}
+# ⑥ チェーン構造（N→M→I）の検討
+
+# 単相関
+cor(
+  df_dag_complete$N,
+  df_dag_complete$I
+)
+
+# Mを統制した偏相関
+pcor.test(
+  df_dag_complete$N,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(M)
+)
+```
+
+
+
+```{r}
+# ⑥ N→S←M
+# 予測：Sを統制するとNとMの相関が
+# 負の方向に変化する
+
+# 単相関
+cor(
+  df_dag_complete$N,
+  df_dag_complete$M
+)
+
+# 経営規模を統制
+pcor.test(
+  df_dag_complete$N,
+  df_dag_complete$M,
+  df_dag_complete |> dplyr::select(S)
+)
+```
+
+
+## ⑦P→M→IとP→S←M
+
+
+```{r}
+# ⑦ チェーン構造（P→M→I）の検討
+
+# 単相関
+cor(
+  df_dag_complete$P,
+  df_dag_complete$I
+)
+
+# Mを統制した偏相関
+pcor.test(
+  df_dag_complete$P,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(M)
+)
+```
+
+
+```{r}
+# ⑦	P→S←M
+# 予測：Sを統制するとPとMの相関が
+# 負の方向に変化する
+
+# 単相関
+cor(
+  df_dag_complete$P,
+  df_dag_complete$M
+)
+
+# 経営規模を統制
+pcor.test(
+  df_dag_complete$P,
+  df_dag_complete$M,
+  df_dag_complete |> dplyr::select(S)
+)
+```
+
+## ⑧G→M→IとG→S←M
+
+(Gは未観測変数なので検証不可能)
+
+## ⑨	M→S→I
+
+(分析は①	M←S→Iと同様なので省略)
+
+
+## ⑩	M→H→I
+
+（分析は③	M←H→Iと同様なので省略）
+
+## ⑪	N→S←A
+
+```{r}
+# ⑪ N→S←A
+
+# 単相関
+cor(
+  df_dag_complete$N,
+  df_dag_complete$A
+)
+
+# Sを統制した偏相関
+pcor.test(
+  df_dag_complete$N,
+  df_dag_complete$A,
+  df_dag_complete |> dplyr::select(S)
+)
+```
+
+
+## ⑫	P→S←A
+
+```{r}
+# ⑫ P→S←A
+
+# 単相関
+cor(
+  df_dag_complete$P,
+  df_dag_complete$A
+)
+
+# Sを統制した偏相関
+pcor.test(
+  df_dag_complete$P,
+  df_dag_complete$A,
+  df_dag_complete |> dplyr::select(S)
+)
+```
+
+
+## ⑬	G→S←A
+(Gは未観測変数なので検証不可能)
+
+
+## ⑭	A→S→I
+
+```{r}
+cor(
+  df_dag_complete$A,
+  df_dag_complete$I
+)
+
+pcor.test(
+  df_dag_complete$A,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(S)
+)
+```
+
+
+## ⑮	A→H→I
+
+```{r}
+cor(
+  df_dag_complete$A,
+  df_dag_complete$I
+)
+
+pcor.test(
+  df_dag_complete$A,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(H)
+)
+```
+
+
+## ⑯	A→M→I
+
+```{r}
+cor(
+  df_dag_complete$A,
+  df_dag_complete$I
+)
+
+pcor.test(
+  df_dag_complete$A,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(M)
+)
+```
+
+
+## ⑰	A→N→I
+
+```{r}
+cor(
+  df_dag_complete$A,
+  df_dag_complete$I
+)
+
+pcor.test(
+  df_dag_complete$A,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(N)
+)
+```
+
+## ⑱N→S←A75
+
+```{r}
+# ⑱N→S←A75
+
+# 単相関
+cor(
+  df_dag_complete$N,
+  df_dag_complete$A75
+)
+
+# Sを統制した偏相関
+pcor.test(
+  df_dag_complete$N,
+  df_dag_complete$A75,
+  df_dag_complete |> dplyr::select(S)
+)
+```
+
+## ⑲P→S←A75
+
+```{r}
+# ⑲P→S←A75
+
+# 単相関
+cor(
+  df_dag_complete$P,
+  df_dag_complete$A75
+)
+
+# Sを統制した偏相関
+pcor.test(
+  df_dag_complete$P,
+  df_dag_complete$A75,
+  df_dag_complete |> dplyr::select(S)
+)
+```
+
+## ⑳G→S←A75
+
+(Gは未観測変数なので検証できない)
+
+## ㉑A75→S→I
+
+```{r}
+# ㉑A75→S→I
+
+# 単相関
+cor(
+  df_dag_complete$A75,
+  df_dag_complete$I
+)
+
+# Sを統制した偏相関
+pcor.test(
+  df_dag_complete$A75,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(S)
+)
+```
+
+
+## ㉒A75→H→I
+
+```{r}
+# ㉒A75→H→I
+
+# 単相関
+cor(
+  df_dag_complete$A75,
+  df_dag_complete$I
+)
+
+# Hを統制した偏相関
+pcor.test(
+  df_dag_complete$A75,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(H)
+)
+```
+
+## ㉓A75→M→I
+
+```{r}
+# ㉓A75→M→I
+
+# 単相関
+cor(
+  df_dag_complete$A75,
+  df_dag_complete$I
+)
+
+# Mを統制した偏相関
+pcor.test(
+  df_dag_complete$A75,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(M)
+)
+```
+
+## ㉔A75→N→I
+
+```{r}
+# ㉔A75→N→I
+
+# 単相関
+cor(
+  df_dag_complete$A75,
+  df_dag_complete$I
+)
+
+# Mを統制した偏相関
+pcor.test(
+  df_dag_complete$A75,
+  df_dag_complete$I,
+  df_dag_complete |> dplyr::select(N)
+)
+```
+
+
+# 統合DAGの検討(再分析)
+
+## 統合モデルI：S → Mを仮定
+
+```{r}
+dag1 <- dagitty("dag {
+  A75 -> I
+  A75 -> M
+  A75 -> S
+
+  S -> I
+  S -> M
+
+  N -> S
+  N -> I
+  N -> M
+
+  P -> S
+  P -> M
+  P -> I
+
+  M -> I
+}")
+
+
+impliedConditionalIndependencies(dag1)
+```

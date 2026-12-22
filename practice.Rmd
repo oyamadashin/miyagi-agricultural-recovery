@@ -14,23 +14,157 @@ df <- readRDS(
 
 
 ```{r}
-cor(
-  df_dag_complete$M,
-  df_dag_complete$N
+df_dag_sensitivity <- df_dag_complete |>
+  filter(N < 0.25)
+
+# 単相関
+cor.test(
+  df_dag_sensitivity$M,
+  df_dag_sensitivity$N
 )
 
-cor(
-  df_dag_complete$P,
-  df_dag_complete$N
-)
-
+# Pを統制した偏相関
 pcor.test(
-  df_dag_complete$P,
-  df_dag_complete$N,
-  df_dag_complete |> dplyr::select(S)
+  df_dag_sensitivity$M,
+  df_dag_sensitivity$N,
+  df_dag_sensitivity |> dplyr::select(P)
+)
+
+# P, Sを統制した偏相関
+pcor.test(
+  df_dag_sensitivity$M,
+  df_dag_sensitivity$N,
+  df_dag_sensitivity |> dplyr::select(P, S)
 )
 ```
 
+```{r}
+loo_cor <- sapply(
+  seq_len(nrow(df_dag_complete)),
+  function(i) {
+    cor(
+      df_dag_complete$P[-i],
+      df_dag_complete$N[-i]
+    )
+  }
+)
+
+summary(loo_cor)
+
+plot(
+  loo_cor,
+  xlab = "除外した地域の行番号",
+  ylab = "Pearsonの相関係数"
+)
+
+abline(h = 0, lty = 2)
+abline(
+  h = cor(df_dag_complete$P, df_dag_complete$N),
+  col = "red",
+  lty = 2
+)
+```
+
+
+```{r}
+# 単回帰
+r1 <- lm(I ~ M, data = df_dag_complete)
+
+# 統合モデル1
+r2 <- lm(I ~ M + P, data = df_dag_complete)
+r3 <- lm(I ~ M + P + T, data = df_dag_complete)
+r4 <- lm(I ~ M + P + T + N, data = df_dag_complete)
+
+# 統合モデル2
+r5 <- lm(I ~ M + P + S, data = df_dag_complete)
+r6 <- lm(I ~ M + P + S + T + N, data = df_dag_complete)
+
+library(modelsummary)
+
+models <- list(
+  "R1" = r1,
+  "R2" = r2,
+  "R3" = r3,
+  "R4" = r4,
+  "R5" = r5,
+  "R6" = r6
+)
+
+modelsummary(
+  models,
+  vcov = "HC3",
+  statistic = "conf.int",
+  stars = TRUE,
+  fmt = 3
+)
+```
+
+
+```{r}
+df_dag |>
+  dplyr::select(M, M_combine, A, A75, S, P, N, H, I, T) |>
+  tidyr::drop_na() |>
+  cor() |>
+  round(3)
+```
+
+
+```{r}
+# 単回帰
+r1 <- lm(I ~ M, data = df_dag_sensitivity)
+
+# 統合モデル1
+r2 <- lm(I ~ M + P, data = df_dag_sensitivity)
+r3 <- lm(I ~ M + P + T, data = df_dag_sensitivity)
+r4 <- lm(I ~ M + P + T + N, data = df_dag_sensitivity)
+
+# 統合モデル2
+r5 <- lm(I ~ M + P + S, data = df_dag_sensitivity)
+r6 <- lm(I ~ M + P + S + T + N, data = df_dag_sensitivity)
+
+library(modelsummary)
+
+models <- list(
+  "R1" = r1,
+  "R2" = r2,
+  "R3" = r3,
+  "R4" = r4,
+  "R5" = r5,
+  "R6" = r6
+)
+
+modelsummary(
+  models,
+  vcov = "HC3",
+  statistic = "conf.int",
+  stars = TRUE,
+  fmt = 3,
+  output = "03_images/regression_results.png"
+)
+
+
+```
+
+
+```{r}
+getwd()
+dir.exists("03_images")
+```
+
+```{r}
+ggplot(
+  data = penguins[penguins$species == "Adelie", ],
+  aes(x = island)
+) +
+  geom_bar()
+
+ggplot(
+  data = penguins,
+  aes(x = island)
+) +
+  geom_bar() +
+  facet_wrap(~ species)
+```
 
 
 ```{r}
