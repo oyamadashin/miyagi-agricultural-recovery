@@ -14,6 +14,48 @@ df <- readRDS(
 
 
 ```{r}
+r_interaction <- lm(
+  I ~ M * A75 + N + P + S + T + c1 + c4 + ps,
+  data = df_dag_complete
+)
+
+modelsummary(
+  r_interaction,
+  vcov = "HC3",
+  statistic = "conf.int",
+  stars = TRUE,
+  fmt = 3
+)
+```
+
+
+```{r}
+# 現在の統合DAG I
+r_dag1 <- lm(
+  I ~ M + A75 + N + P + S,
+  data = df_dag_complete
+)
+
+# 津波被災程度を追加
+r_dag1_t <- lm(
+  I ~ M + A75 + N + P + S + T,
+  data = df_dag_complete
+)
+
+modelsummary(
+  list(
+    "DAG I" = r_dag1,
+    "DAG I + T" = r_dag1_t
+  ),
+  vcov = "HC3",
+  statistic = "conf.int",
+  stars = TRUE,
+  fmt = 3
+)
+```
+
+
+```{r}
 df_dag_sensitivity <- df_dag_complete |>
   filter(N < 0.25)
 

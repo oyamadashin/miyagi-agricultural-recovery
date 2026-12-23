@@ -12,6 +12,7 @@ library(tidyverse)
 library(ppcor)
 library(dagitty)
 library(modelsummary)
+library(car)
 ```
 
 
@@ -1516,24 +1517,548 @@ pcor.test(
 
 ```{r}
 dag1 <- dagitty("dag {
-  A75 -> I
-  A75 -> M
-  A75 -> S
+  G [latent]
+  U [latent]
 
-  S -> I
+  G -> A75
+  G -> S
+  G -> M
+  G -> P
+  G -> T
+
+  U -> c1
+  U -> c4
+  U -> ps
+
+  A75 -> S
+  A75 -> M
+  A75 -> I
+
   S -> M
+  S -> I
+
 
   N -> S
-  N -> I
   N -> M
+  N -> I
+  N -> c4
+  N -> ps
+
 
   P -> S
   P -> M
   P -> I
+  P -> c1
+
 
   M -> I
+  M -> c4
+  M -> ps
+
+
+  T -> I
+  T -> c1
+  T -> c4
+  T -> ps
+
+
+  c1 -> I
+  c4 -> I
+  ps -> I
 }")
 
 
 impliedConditionalIndependencies(dag1)
 ```
+
+## 統合モデルII：M → Sを仮定
+
+```{r}
+dag2 <- dagitty("dag {
+  G [latent]
+  U [latent]
+
+  G -> A75
+  G -> S
+  G -> M
+  G -> P
+  G -> T
+
+  U -> c1
+  U -> c4
+  U -> ps
+
+
+  A75 -> S
+  A75 -> M
+  A75 -> I
+
+  M -> S
+  S -> I
+
+
+  N -> S
+  N -> M
+  N -> I
+  N -> c4
+  N -> ps
+
+
+  P -> S
+  P -> M
+  P -> I
+  P -> c1
+
+
+  M -> I
+  M -> c4
+  M -> ps
+
+
+  T -> I
+  T -> c1
+  T -> c4
+  T -> ps
+
+
+  c1 -> I
+  c4 -> I
+  ps -> I
+}")
+
+
+impliedConditionalIndependencies(dag2)
+```
+
+## 統合モデルI, IIの含意する独立性検証
+
+マルコフ同値なので、検証対象は両モデルで同じ。
+
+
+```{r}
+df_dag_test <- df_dag_complete |>
+  dplyr::select(A75, M, S, N, P, I, T, c1, c4, ps)
+
+tests_dag1 <- dagitty::localTests(
+  dag1,
+  data = df_dag_test,
+  type = "cis"
+)
+
+tests_dag1 |>
+  dplyr::mutate(across(where(is.numeric), ~ round(.x, 4)))
+```
+
+
+
+## M→I経路の検証
+
+### 総効果で最小調整集合を求めて回帰
+
+※最小調整集合（minimal adjustment set）とは、関心のある因果効果を識別するために統制する必要がある、余分な変数を含まない変数の集合
+
+```{r}
+# MからIへの総効果
+adjustmentSets(
+  dag1,
+  exposure = "M",
+  outcome = "I",
+  effect = "total"
+)
+
+adjustmentSets(
+  dag2,
+  exposure = "M",
+  outcome = "I",
+  effect = "total"
+)
+```
+
+統合モデルIIについては未観測変数のGがあるので、未観測交絡が生じ、識別不能。
+
+
+```{r}
+r_dag1 <- lm(
+  I ~ M + A75 + N + P + S + T,
+  data = df_dag_complete
+)
+
+modelsummary(
+  r_dag1,
+  vcov = "HC3",
+  statistic = "conf.int",
+  stars = TRUE,
+  fmt = 3
+)
+```
+
+M→Iの総効果はほぼなし。
+
+
+### 直接効果で最小調整集合を求めて回帰
+
+
+```{r}
+# MからIへの直接効果
+adjustmentSets(
+  dag1,
+  exposure = "M",
+  outcome = "I",
+  effect = "direct"
+)
+
+adjustmentSets(
+  dag2,
+  exposure = "M",
+  outcome = "I",
+  effect = "direct"
+)
+```
+直接効果についてはいずれのモデルでも調整集合が特定できる。
+どちらも調整集合は同じなので、同じ回帰式で検証できる。
+
+```{r}
+# DAG I, II について回帰
+r_dag1 <- lm(
+  I ~ M + A75 + N + P + S + T + c1 + c4 + ps,
+  data = df_dag_complete
+)
+
+modelsummary(
+  r_dag1,
+  vcov = "HC3",
+  statistic = "conf.int",
+  stars = TRUE,
+  fmt = 3
+)
+```
+
+直接効果もなし。
+
+
+## A75→I経路の検証
+
+
+### 総効果で最小調整集合を求めて回帰
+
+
+
+```{r}
+# A75からIへの総効果
+adjustmentSets(
+  dag1,
+  exposure = "A75",
+  outcome = "I",
+  effect = "total"
+)
+
+adjustmentSets(
+  dag2,
+  exposure = "A75",
+  outcome = "I",
+  effect = "total"
+)
+```
+
+総効果については未観測変数のGがあるので、未観測交絡が生じ、識別不能。
+
+### 直接効果で最小調整集合を求めて回帰
+
+```{r}
+# A75からIへの直接効果
+adjustmentSets(
+  dag1,
+  exposure = "A75",
+  outcome = "I",
+  effect = "direct"
+)
+
+adjustmentSets(
+  dag2,
+  exposure = "A75",
+  outcome = "I",
+  effect = "direct"
+)
+```
+
+最小調整集合が同じなので、同一の回帰モデルで検証。
+
+
+```{r}
+# DAG I, II について回帰
+r_dag1 <- lm(
+  I ~ A75 + M + N + P + S + T,
+  data = df_dag_complete
+)
+
+modelsummary(
+  r_dag1,
+  vcov = "HC3",
+  statistic = "conf.int",
+  stars = TRUE,
+  fmt = 3
+)
+```
+
+
+## M * A75の交互作用の検討
+
+```{r}
+r_interaction <- lm(
+  I ~ M * A75 + N + P + S + T + c1 + c4 + ps,
+  data = df_dag_complete
+)
+
+modelsummary(
+  r_interaction,
+  vcov = "HC3",
+  statistic = "conf.int",
+  stars = TRUE,
+  fmt = 3
+)
+```
+
+交互作用を考慮してもやはりM、A75→Iの関連性はみられない。
+
+
+# 回帰による統合DAGの検討
+
+## n = 48のデータフレーム準備
+
+```{r}
+# Nが大きい1地域を取り除いたデータフレーム
+df_dag_sensitivity <- df_dag_complete |>
+  dplyr::filter(N < 0.25)
+
+# 除外された地域とサンプルサイズ確認
+df_dag_complete |>
+  dplyr::filter(N >= 0.25) |>
+  dplyr::select(area_name, N)
+
+nrow(df_dag_complete)
+nrow(df_dag_sensitivity)
+```
+
+
+## 回帰モデル一括推定のための関数
+
+```{r}
+fit_models <- function(data) {
+
+  list(
+    "M1" = lm(I ~ M, data = data),
+    "M2" = lm(I ~ M + A75, data = data),
+    "M3" = lm(I ~ M + A75 + P, data = data),
+    "M4" = lm(I ~ M + A75 + P + N, data = data),
+    "M5" = lm(I ~ M + A75 + P + N + S, data = data),
+    "M6" = lm(I ~ M + A75 + P + N + S + T, data = data),
+    "M7" = lm(I ~ M + A75 + P + N + S + T +
+                c1 + c4 + ps, data = data)
+  )
+
+}
+```
+
+## n=49の分析
+
+### 基本分析
+
+```{r}
+# 全地域を対象とした分析
+models_full <- fit_models(df_dag_complete)
+
+modelsummary(
+  models_full,
+  vcov = "HC3",
+  statistic = "conf.int",
+  stars = TRUE,
+  fmt = 3,
+  gof_omit = "AIC|BIC|Log.Lik.|F|RMSE",
+  output = "03_images/regression_full_compact.png"
+)
+```
+
+### Tを先に投入する分析
+
+```{r}
+models_t_first <- list(
+  "M1" = lm(I ~ T, data = df_dag_complete),
+  "M2" = lm(I ~ T + M, data = df_dag_complete),
+  "M3" = lm(I ~ T + M + A75, data = df_dag_complete),
+  "M4" = lm(I ~ T + M + A75 + P, data = df_dag_complete),
+  "M5" = lm(I ~ T + M + A75 + P + N, data = df_dag_complete),
+  "M6" = lm(I ~ T + M + A75 + P + N + S,
+            data = df_dag_complete),
+  "M7" = lm(I ~ T + M + A75 + P + N + S + c1 + c4 + ps,
+            data = df_dag_complete)
+)
+
+modelsummary(
+  models_t_first,
+  vcov = "HC3",
+  statistic = "conf.int",
+  stars = TRUE,
+  fmt = 3,
+  gof_omit = "AIC|BIC|Log.Lik.|F|RMSE",
+  output = "03_images/regression_Tfirst_full_compact.png"
+)
+
+# VIFのチェック
+vif_table <- purrr::imap_dfr(
+  models_t_first,
+  function(model, model_name) {
+
+    v <- if (length(coef(model)) == 2) {
+      setNames(1, names(coef(model))[-1])
+    } else {
+      car::vif(model)
+    }
+
+    tibble(
+      variable = names(v),
+      model = model_name,
+      VIF = as.numeric(v)
+    )
+  }
+) |>
+  pivot_wider(
+    names_from = model,
+    values_from = VIF
+  ) |>
+  mutate(across(where(is.numeric), ~ round(.x, 3)))
+
+vif_table
+```
+
+### 上流変数の分析
+
+```{r}
+models_upstream <- list(
+  "S" = lm(S ~ A75 + P + N,
+           data = df_dag_complete),
+  "M" = lm(M ~ A75 + S + P + N,
+           data = df_dag_complete),
+  "c1" = glm(c1 ~ T + P,
+             family = binomial,
+             data = df_dag_complete),
+  "c4" = glm(c4 ~ T + M + N,
+             family = binomial,
+             data = df_dag_complete),
+  "ps" = glm(ps ~ T + M + N,
+             family = binomial,
+             data = df_dag_complete)
+)
+
+modelsummary(
+  models_upstream,
+  vcov = "HC3",
+  statistic = "conf.int",
+  stars = TRUE,
+  fmt = 3,
+  gof_omit = ".*",
+  output = "03_images/upstream_full.png"
+)
+```
+
+## n=48の分析（感度分析）
+
+### 基本分析
+
+```{r}
+# 感度分析
+models_sensitivity <- fit_models(df_dag_sensitivity)
+
+modelsummary(
+  models_sensitivity,
+  vcov = "HC3",
+  statistic = "conf.int",
+  stars = TRUE,
+  fmt = 3,
+  gof_omit = "AIC|BIC|Log.Lik.|F|RMSE",
+  output = "03_images/regression_sensitivity_compact.png"
+)
+```
+
+### Tを先に投入する分析
+
+```{r}
+models_t_first <- list(
+  "M1" = lm(I ~ T, data = df_dag_sensitivity),
+  "M2" = lm(I ~ T + M, data = df_dag_sensitivity),
+  "M3" = lm(I ~ T + M + A75, data = df_dag_sensitivity),
+  "M4" = lm(I ~ T + M + A75 + P, data = df_dag_sensitivity),
+  "M5" = lm(I ~ T + M + A75 + P + N, data = df_dag_sensitivity),
+  "M6" = lm(I ~ T + M + A75 + P + N + S,
+            data = df_dag_sensitivity),
+  "M7" = lm(I ~ T + M + A75 + P + N + S + c1 + c4 + ps,
+            data = df_dag_sensitivity)
+)
+
+modelsummary(
+  models_t_first,
+  vcov = "HC3",
+  statistic = "conf.int",
+  stars = TRUE,
+  fmt = 3,
+  gof_omit = "AIC|BIC|Log.Lik.|F|RMSE",
+  output = "03_images/regression_Tfirst_sensitivity_compact.png"
+)
+
+
+# VIFのチェック
+vif_table <- purrr::imap_dfr(
+  models_t_first,
+  function(model, model_name) {
+
+    v <- if (length(coef(model)) == 2) {
+      setNames(1, names(coef(model))[-1])
+    } else {
+      car::vif(model)
+    }
+
+    tibble(
+      variable = names(v),
+      model = model_name,
+      VIF = as.numeric(v)
+    )
+  }
+) |>
+  pivot_wider(
+    names_from = model,
+    values_from = VIF
+  ) |>
+  mutate(across(where(is.numeric), ~ round(.x, 3)))
+
+vif_table
+```
+
+### 上流変数の分析
+
+```{r}
+models_upstream <- list(
+  "S" = lm(S ~ A75 + P + N,
+           data = df_dag_sensitivity),
+  "M" = lm(M ~ A75 + S + P + N,
+           data = df_dag_sensitivity),
+  "c1" = glm(c1 ~ T + P,
+             family = binomial,
+             data = df_dag_sensitivity),
+  "c4" = glm(c4 ~ T + M + N,
+             family = binomial,
+             data = df_dag_sensitivity),
+  "ps" = glm(ps ~ T + M + N,
+             family = binomial,
+             data = df_dag_sensitivity)
+)
+
+modelsummary(
+  models_upstream,
+  vcov = "HC3",
+  statistic = "conf.int",
+  stars = TRUE,
+  fmt = 3,
+  gof_omit = ".*",
+  output = "03_images/upstream_sensitivity.png"
+)
+```
+
