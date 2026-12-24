@@ -14,18 +14,12 @@ df <- readRDS(
 
 
 ```{r}
-r_interaction <- lm(
-  I ~ M * A75 + N + P + S + T + c1 + c4 + ps,
-  data = df_dag_complete
-)
-
-modelsummary(
-  r_interaction,
-  vcov = "HC3",
-  statistic = "conf.int",
-  stars = TRUE,
-  fmt = 3
-)
+df |>
+  filter(census_year == 2010) |>
+  summarise(
+    mean = mean(paddy_rate, na.rm = TRUE),
+    sd = sd(paddy_rate, na.rm = TRUE)
+  )
 ```
 
 

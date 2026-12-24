@@ -33,6 +33,18 @@ df_qca <- read_csv("02_processed_data/shichigahama_qca.csv")
 df_qca
 ```
 
+# 論文掲載用表
+
+```{r}
+vars <- c("name", "indint", "mechcap", "mechcap2", "agecap",  "agecap2")
+
+df_qca_paper <- df_qca[, vars]
+
+nrow(df_qca_paper)
+df_qca_paper
+```
+
+
 
 # 後継者条件を含む12ケースの分析
 

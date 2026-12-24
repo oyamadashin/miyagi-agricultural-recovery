@@ -138,7 +138,8 @@ df_dag <- df_regression |>
     T = tsunami_farmland_share,
     c1 = c_one,
     c4 = c_four,
-    ps = production_support
+    ps = production_support,
+    I_total = total_2015_2010_ratio
   )
 ```
 
@@ -148,6 +149,18 @@ df_dag <- df_regression |>
 df_dag |>
   summarise(
     across(M:ps, ~ sum(is.na(.x)))
+  )
+
+df_dag |>
+  summarise(
+    n_all = n(),
+    n_I = sum(!is.na(I)),
+    n_without_H = sum(
+      complete.cases(I, T, M, A75, P, N, S, c1, c4, ps)
+    ),
+    n_with_H = sum(
+      complete.cases(I, T, M, A75, P, N, S, c1, c4, ps, H)
+    )
   )
 ```
 
@@ -1823,6 +1836,7 @@ modelsummary(
 
 # 回帰による統合DAGの検討
 
+
 ## n = 48のデータフレーム準備
 
 ```{r}
@@ -1838,6 +1852,21 @@ df_dag_complete |>
 nrow(df_dag_complete)
 nrow(df_dag_sensitivity)
 ```
+
+## 記述統計(n=48)
+
+
+```{r}
+df_dag_sensitivity |>
+  dplyr::select(I, T, M, A75, P, N, S, c1, c4, ps) |>
+  datasummary_skim(
+    type = "numeric",
+    histogram = FALSE,
+    fmt = 3,
+  output = "03_images/gt_sensitivity.png"
+  )
+```
+
 
 
 ## 回帰モデル一括推定のための関数
@@ -2031,6 +2060,60 @@ vif_table <- purrr::imap_dfr(
 
 vif_table
 ```
+
+### 総経営体の残存率の分析結果との比較
+
+```{r}
+models_t_first <- list(
+  "M1" = lm(I_total ~ T, data = df_dag_sensitivity),
+  "M2" = lm(I_total ~ T + M, data = df_dag_sensitivity),
+  "M3" = lm(I_total ~ T + M + A75, data = df_dag_sensitivity),
+  "M4" = lm(I_total ~ T + M + A75 + P, data = df_dag_sensitivity),
+  "M5" = lm(I_total ~ T + M + A75 + P + N, data = df_dag_sensitivity),
+  "M6" = lm(I_total ~ T + M + A75 + P + N + S,
+            data = df_dag_sensitivity),
+  "M7" = lm(I_total ~ T + M + A75 + P + N + S + c1 + c4 + ps,
+            data = df_dag_sensitivity)
+)
+
+modelsummary(
+  models_t_first,
+  vcov = "HC3",
+  statistic = "conf.int",
+  stars = TRUE,
+  fmt = 3,
+  gof_omit = "AIC|BIC|Log.Lik.|F|RMSE",
+  output = "03_images/regression_Tfirst_sensitivity_total_compact.png"
+)
+
+
+# VIFのチェック
+vif_table <- purrr::imap_dfr(
+  models_t_first,
+  function(model, model_name) {
+
+    v <- if (length(coef(model)) == 2) {
+      setNames(1, names(coef(model))[-1])
+    } else {
+      car::vif(model)
+    }
+
+    tibble(
+      variable = names(v),
+      model = model_name,
+      VIF = as.numeric(v)
+    )
+  }
+) |>
+  pivot_wider(
+    names_from = model,
+    values_from = VIF
+  ) |>
+  mutate(across(where(is.numeric), ~ round(.x, 3)))
+
+vif_table
+```
+
 
 ### 上流変数の分析
 
