@@ -2200,3 +2200,16 @@ vif_table <- purrr::imap_dfr(
 vif_table
 ```
 
+### 個人経営体割合
+
+```{r}
+df_dag_sensitivity |>
+  summarise(
+    n = n(),
+    mean = mean(1 - N, na.rm = TRUE),
+    sd = sd(1 - N, na.rm = TRUE),
+    min = min(1 - N, na.rm = TRUE),
+    max = max(1 - N, na.rm = TRUE)
+  )
+```
+
