@@ -139,7 +139,8 @@ df_dag <- df_regression |>
     c1 = c_one,
     c4 = c_four,
     ps = production_support,
-    I_total = total_2015_2010_ratio
+    I_total = total_2015_2010_ratio,
+    I_2020 = individual_2020_2010_ratio
   )
 ```
 
@@ -2143,5 +2144,59 @@ modelsummary(
   gof_omit = ".*",
   output = "03_images/upstream_sensitivity.png"
 )
+```
+
+
+### 2010/2020残存率を使った分析
+
+```{r}
+models_t_first_2020 <- list(
+  "M1" = lm(I_2020 ~ T, data = df_dag_sensitivity),
+  "M2" = lm(I_2020 ~ T + M, data = df_dag_sensitivity),
+  "M3" = lm(I_2020 ~ T + M + A75, data = df_dag_sensitivity),
+  "M4" = lm(I_2020 ~ T + M + A75 + P, data = df_dag_sensitivity),
+  "M5" = lm(I_2020 ~ T + M + A75 + P + N, data = df_dag_sensitivity),
+  "M6" = lm(I_2020 ~ T + M + A75 + P + N + S,
+            data = df_dag_sensitivity),
+  "M7" = lm(I_2020 ~ T + M + A75 + P + N + S + c1 + c4 + ps,
+            data = df_dag_sensitivity)
+)
+
+modelsummary(
+  models_t_first_2020,
+  vcov = "HC3",
+  statistic = "conf.int",
+  stars = TRUE,
+  fmt = 3,
+  gof_omit = "AIC|BIC|Log.Lik.|F|RMSE",
+  output = "03_images/regression_Tfirst_2020_sensitivity_compact.png"
+)
+
+
+# VIFのチェック
+vif_table <- purrr::imap_dfr(
+  models_t_first_2020,
+  function(model, model_name) {
+
+    v <- if (length(coef(model)) == 2) {
+      setNames(1, names(coef(model))[-1])
+    } else {
+      car::vif(model)
+    }
+
+    tibble(
+      variable = names(v),
+      model = model_name,
+      VIF = as.numeric(v)
+    )
+  }
+) |>
+  pivot_wider(
+    names_from = model,
+    values_from = VIF
+  ) |>
+  mutate(across(where(is.numeric), ~ round(.x, 3)))
+
+vif_table
 ```
 
